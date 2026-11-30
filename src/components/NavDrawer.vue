@@ -12,7 +12,7 @@
  * ⚠️ **别在模板里写 HTML 注释**：Vue SSR 会原样输出，注释里的字会污染文本断言。
  *
  * 底部还挂一块**自定义卡池**（全局开关 + 添加弹窗入口）—— 口径见
- * `akGachaDocs/site/自定义卡池功能预研.md`。开关是**界面状态**、不持久化（刷新回默认「只显示」）。
+ * `akGachaDocs/site/自定义卡池功能预研.md`。开关是**界面状态**、不持久化（刷新回默认「计入统计」）。
  */
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

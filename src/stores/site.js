@@ -15,9 +15,9 @@
  *  - `claUpdateDates` = 三个服务器各自的**中坚系列**（官方解包）数据更新日：
  *                    取自 `metadata.cla[服].generatedAt`（镜像），缺失时退回中坚文件自带的日期
  *  - `banners`     = **当前口径**下的卡池（`customInStats` 关 = 只有已公布数据；
- *                    开 = 再加上本服的自定义卡池）→ **统计页 / 图表**都用它
+ *                    开（默认）= 再加上本服的自定义卡池）→ **统计页 / 图表**都用它
  *  - `allBanners`  = **总是**含自定义卡池 → **卡池列表**与左栏计数用它
- *                    （用户 2026-10-04 定：「默认只显示」= 自定义池只在卡池列表出现）
+ *                    （2026-11-30 用户定：默认「计入统计」；关掉后自定义池仍留在卡池列表）
  */
 import { defineStore } from 'pinia';
 import { BANNER_CATEGORIES } from '../lib/constants.js';
@@ -152,7 +152,7 @@ export const useSiteStore = defineStore('site', {
     /* 统计页「编辑模式」（2026-11-21 用户加）：开着的时候**点某一行**就循环它的状态
        普通 → 置灰 → 高亮 → 普通。纯界面状态：不筛行、不改数据、切服不重置、不持久化。 */
     statEditMode: false,
-    customInStats: false,              // 自定义卡池：是否**计入统计与图表**（默认关 = 只显示在卡池列表）
+    customInStats: true,               // 自定义卡池：是否**计入统计与图表**（默认开；关 = 只显示在卡池列表）
   }),
 
   getters: {
@@ -187,7 +187,7 @@ export const useSiteStore = defineStore('site', {
 
     /**
      * **当前口径**下的卡池 —— **统计页与图表**用它。
-     * 全局开关 `customInStats` 关（默认）= 只有已公布数据；开 = 再加上自定义。
+     * 全局开关 `customInStats` 开（默认）= 已公布 + 自定义；关 = 只有已公布数据。
      */
     banners(s) {
       return s.customInStats
@@ -197,7 +197,7 @@ export const useSiteStore = defineStore('site', {
 
     /**
      * **总是**含自定义 —— **卡池列表**与左栏计数用它。
-     * 用户 2026-10-04 定「默认只显示」= 自定义池**只在卡池列表出现**，不进统计 / 图表。
+     * 2026-11-30 起默认「计入统计」，但卡池列表始终包含自定义，不随开关变。
      */
     allBanners() {
       return [...this.publishedBanners, ...this.myCustomBanners];
@@ -612,7 +612,7 @@ export const useSiteStore = defineStore('site', {
        · **去重**（撞上已公布的就丢自设）在 loadData / _syncCustom 里统一做；
        · 增删改一律「先校验、再写盘、再重算」，校验不过**不写盘**；
        · `customInStats`（是否计入统计与图表）是**界面状态**，不持久化 ——
-         与全站其它界面状态一样，刷新即回默认（默认关）。
+         与全站其它界面状态一样，刷新即回默认（默认开，2026-11-30 用户定）。
        ⚠️ **自动删除只发生在 `loadData`（页面加载）里**：那里撞上的自设会被真的从存储删掉
           （用户 2026-10-06 定）。本文件里的 `_syncCustom` **只算不删** —— 用户刚添加就撞车时
           得先看见「已忽略，撞了哪个池」，立刻静默删掉会让人以为没保存成功。 */
