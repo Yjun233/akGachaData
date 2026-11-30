@@ -309,7 +309,10 @@ const showJson = ref(false);
           </div>
           <span v-if="pasteMsg" class="cbd-paste-msg" :class="pasteMsg.kind">{{ pasteMsg.text }}</span>
         </label>
-        <label class="cbd-wide">
+        <!-- ⚠️ 这三行**不能用 `<label>`**（2026-11-30 用户要求）：label 会把点击转发给
+             内部第一个表单控件，点标题 / 空白一圈也会聚焦搜索框、弹出下拉；
+             改成 `div` 后只有点输入框内部才会出候选。布局样式挂在 `.cbd-wide` 上，不受影响。 -->
+        <div class="cbd-wide">
           <span class="cbd-lhd">六星<span class="cbd-sub">共 {{ sixPool.length }} 位候选</span></span>
           <div class="cbd-oprow">
             <OpPicker
@@ -321,8 +324,8 @@ const showJson = ref(false);
               :title="`清空已选的 ${form.star6.length} 位六星`" @click="clearOps('star6')"
             >清空</button>
           </div>
-        </label>
-        <label class="cbd-wide">
+        </div>
+        <div class="cbd-wide">
           <span class="cbd-lhd">五星<span class="cbd-sub">共 {{ fivePool.length }} 位候选</span></span>
           <div class="cbd-oprow">
             <OpPicker
@@ -334,15 +337,15 @@ const showJson = ref(false);
               :title="`清空已选的 ${form.star5.length} 位五星`" @click="clearOps('star5')"
             >清空</button>
           </div>
-        </label>
-        <label class="cbd-wide">
+        </div>
+        <div class="cbd-wide">
           进店<span class="cbd-sub">{{ hasShop(form.type) ? '只能从上面已选的干员里挑' : '这类卡池没有进店，此处不可编辑' }}</span>
           <OpPicker
             v-model="form.shop" :pool="shopPool" :suggest="shopPool" :disabled="!hasShop(form.type)"
             :placeholder="hasShop(form.type) ? '搜索已选的六星 / 五星' : '这类卡池没有进店'"
             empty-hint="请先在上面两组里选人"
           />
-        </label>
+        </div>
       </div>
 
       <div v-if="preview.errors.length || preview.warnings.length" class="cbd-msgs">

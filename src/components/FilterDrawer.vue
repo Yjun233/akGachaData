@@ -236,7 +236,8 @@ const bannerTypesLabel = computed(() => (!site.filters.types.length
 /* ---------------- 卡池列表：UP 干员多选 ----------------
    ⚠️ 2026-11-17 起**改用 `OpPicker.vue`**：原来这里是一份手写的内联实现（搜索框 + 浮层 + chip），
    与弹窗 / 统计页那几处重复了 ~50 行。收编进组件后，新加的「未输入时给默认候选」自动也用上了。
-   `input-id="f-op"` 是为了保住 `<label for="f-op">` 的可点聚焦。
+   `input-id="f-op"` 只用于保留稳定的 DOM id（smoke / verify 断言要用），**不再挂 `<label for>`**：
+   label 的关联会让点标题 / 周边也聚焦搜索框、弹出下拉（2026-11-30 用户要求收窄到输入框内部）。
 
    ⚠️ 候选池 = **全部干员**（`Object.keys(site.operators)`，原来手写实现就是这么取的）——
    别写成 `site.opPool`，store 里没有这个 getter（2026-11-17 迁移时踩过：池子是 undefined，
@@ -299,9 +300,12 @@ function resetUp() {
         <input id="f-to" v-model="site.filters.to" type="date" />
       </div>
       <div class="fgroup">
-        <label for="f-op">
+        <!-- ⚠️ 标题用 `span` 而不是 `<label for>`（2026-11-30 用户要求）：label 的关联会把
+             标题 / 周边空白的点击也转发给搜索框，导致那些地方一点就弹下拉；
+             现在只有点输入框内部才出候选。排版见 CSS 的 `.fgroup > .f-label`。 -->
+        <span class="f-label">
           UP 干员<span class="fcount">{{ site.filters.ops.length ? `已选 ${site.filters.ops.length} 位` : '可多选' }}</span>
-        </label>
+        </span>
         <!-- 打字 → 浮层里出候选；**没打字时**给「距今天数最久」的 6 标准 + 6 中坚作为默认候选。
              回车取第一个候选、Esc 清空（都得先选进来才算筛选条件） -->
         <OpPicker
@@ -383,9 +387,9 @@ function resetUp() {
            交互复用 OpPicker（与卡池列表右栏的「UP 干员」同一套：名字 / 全拼 / 首字母 + chip）。 -->
       <div class="fgroup">
         <div class="fhead">
-          <label>
+          <span class="f-label">
             高亮干员<span class="fcount">{{ site.statHighlightOps.length ? `已选 ${site.statHighlightOps.length} 位` : '可多选' }}</span>
-          </label>
+          </span>
           <button
             class="btn sm clear-all" type="button" :disabled="!site.statHighlightOps.length"
             @click="site.setStatHighlightOps([])"
@@ -402,9 +406,9 @@ function resetUp() {
            后选的一边会把同名条目从另一边摘掉（store 的两个 setter 里做的，见 `_excludeOps`）。 -->
       <div class="fgroup">
         <div class="fhead">
-          <label>
+          <span class="f-label">
             置灰干员<span class="fcount">{{ site.statHideOps.length ? `已选 ${site.statHideOps.length} 位` : '可多选' }}</span>
-          </label>
+          </span>
           <button
             class="btn sm clear-all" type="button" :disabled="!site.statHideOps.length"
             @click="clearHideOps()"
@@ -592,9 +596,9 @@ function resetUp() {
         />
       </div>
       <div class="fgroup">
-        <label>
+        <span class="f-label">
           UP 干员<span class="fcount">{{ site.crossFilters.ops.length ? `已选 ${site.crossFilters.ops.length} 位` : '可多选' }}</span>
-        </label>
+        </span>
         <OpPicker
           :model-value="site.crossFilters.ops" :pool="site.crossOpPool" :suggest="site.opSuggest"
           placeholder="名字 / 全拼 / 首字母"

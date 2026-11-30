@@ -205,9 +205,12 @@ nav.sidenav{display:flex;flex-direction:column;gap:4px;padding:12px 10px 0}
 /* ---------------- 右栏：筛选表单（竖排） ---------------- */
 /* 右栏内容随页面切换：pane 由所在视图按需渲染 */
 .fgroup{display:flex;flex-direction:column;gap:6px}
-.fgroup > label{font-size:12px;color:var(--muted);font-weight:600}
+/* `.f-label`：不是 label（避免点击转发到控件），排版与 `.fgroup > label` 一致 */
+.fgroup > label,
+.fgroup > .f-label{font-size:12px;color:var(--muted);font-weight:600;cursor:default}
 /* 标签里的补充说明（如「默认今天」）：同色但不加粗，避免跟标签主文案抢眼 */
-.fgroup > label small{font-weight:400}
+.fgroup > label small,
+.fgroup > .f-label small{font-weight:400}
 .fgroup select,.fgroup input[type=text],.fgroup input[type=date]{
   width:100%;border:1px solid var(--border);border-radius:8px;padding:7px 9px;
   font-size:13px;background:#fff;color:var(--ink);font-family:inherit;
@@ -250,11 +253,12 @@ nav.sidenav{display:flex;flex-direction:column;gap:4px;padding:12px 10px 0}
 .date-row{display:flex;align-items:center;gap:6px}
 .date-row input{flex:1 1 auto;min-width:0}
 /* 右栏「标签 + 右侧小按钮」的一行（高亮 / 置灰的「清除全部」贴在标签行右端，2026-11-21 用户指定）：
-   标签仍按 `.fgroup > label` 那套字号/颜色，只是被 `.fhead` 包了一层 → 这里补上同样的样式。
+   干员多选框的标题用 `span.f-label`（不用 label，免得点击被转发给输入框，2026-11-30），
+   文案仍按 `.fgroup > label` 那套字号 / 颜色。
    ⚠️ 按钮要小：它跟 12px 的标签同高，不能用 `.btn` 默认的 7px 上下内边距（会把这一行撑到 34px）。 */
 .fhead{display:flex;align-items:center;gap:8px}
-.fhead > label{flex:1 1 auto;min-width:0;font-size:12px;color:var(--muted);font-weight:600}
-.fhead > label small{font-weight:400}
+.fhead > .f-label{flex:1 1 auto;min-width:0;font-size:12px;color:var(--muted);font-weight:600;cursor:default}
+.fhead > .f-label small{font-weight:400}
 .fhead .clear-all{
   flex:0 0 auto;padding:2px 8px;font-size:12px;line-height:1.5;
   border-radius:6px;color:var(--ink-2);
@@ -1229,7 +1233,9 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 @media (max-width:600px){
   .cbd-form,.cbd-form.top4{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.cbd-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--blue-700)}
+/* `.cbd-wide` 也可能是 `div`（干员多选那三行，见 CustomBannerDialog）→ 与 label 共用同一套排版 */
+.cbd-form label,
+.cbd-form .cbd-wide{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--blue-700);cursor:default}
 .cbd-form input,.cbd-form select{
   width:100%;border:1px solid var(--blue-200);border-radius:8px;padding:7px 9px;
   font-size:13px;background:#fff;color:var(--ink);font-family:inherit;
@@ -1250,7 +1256,7 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .cbd-form .cbd-endnote{font-size:11.5px;font-weight:400;color:var(--muted);line-height:1.6}
 .cbd-form .cbd-endnote b{color:var(--blue-700);font-weight:700}
 /* 干员多选那三行占满整行（chip 会换行，窄列放不下） */
-.cbd-form label.cbd-wide{grid-column:1 / -1}
+.cbd-form .cbd-wide{grid-column:1 / -1}
 .cbd-form .cbd-sub{margin-left:6px;font-size:11.5px;font-weight:400;color:var(--muted)}
 /* 六星 / 五星那一行的表头：标题 + 候选数。
    `.cbd-lhd` 用 `gap` 排，得把 `.cbd-sub` 的 `margin-left` 归零，否则叠成 12px。 */
