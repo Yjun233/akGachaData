@@ -16,6 +16,9 @@ export const TYPE_LABEL = {
   mainfes: '前路回响',
   single: '单六寻访',
   five: '双五寻访',
+  collab: '联动寻访',
+  stdnew: '跨年欢庆·标准',
+  clanew: '跨年欢庆·中坚',
 };
 
 /**
@@ -35,13 +38,25 @@ export const BANNER_CATEGORIES = {
   limcel: '限定寻访',
   limspr: '限定寻访',
   limsum: '限定寻访',
+  collab: '其他寻访',
+  stdnew: '其他寻访',
+  clanew: '其他寻访',
 };
 
 /** 筛选用：类型的列举顺序（右栏的类型按钮组按这个顺序排列，核对脚本也会用） */
 export const TYPE_ORDER = Object.keys(TYPE_LABEL);
 
+/** 「其他寻访」大类下的 type（解包收录，JSON 里不填干员） */
+export const OTHER_TYPES = ['collab', 'stdnew', 'clanew'];
+
+/**
+ * UP 历史页的类型筛选**不显示「其他寻访」**（用户 2026-12-10 指定）：
+ * 该大类只在卡池列表、跨服卡池对比的寻访筛选里出现。
+ */
+export const UP_HISTORY_TYPES = TYPE_ORDER.filter((t) => BANNER_CATEGORIES[t] !== '其他寻访');
+
 /** 大类展示顺序 */
-export const CAT_ORDER = ['标准寻访', '中坚寻访', '限定寻访'];
+export const CAT_ORDER = ['标准寻访', '中坚寻访', '限定寻访', '其他寻访'];
 
 /** 大类 → 其下的 type（右栏的类型按钮组按这个分组渲染） */
 export const TYPES_BY_CATEGORY = CAT_ORDER.map((cat) => ({
@@ -57,6 +72,7 @@ export const CAT_COLOR = {
   标准寻访: '#FFD524',
   中坚寻访: '#0098DC',
   限定寻访: '#8b5cf6',
+  其他寻访: '#64748b',
 };
 
 /** 大类 → 徽章用的 CSS 类名 */
@@ -64,6 +80,7 @@ export const CAT_CLASS = {
   标准寻访: 'c-std',
   中坚寻访: 'c-mid',
   限定寻访: 'c-lim',
+  其他寻访: 'c-oth',
 };
 
 /** 大类颜色对应的前景色（**画在饱和色底上**：黄底用深字，蓝紫底用白字） */
@@ -71,6 +88,7 @@ export const CAT_INK = {
   标准寻访: '#5c4500',
   中坚寻访: '#ffffff',
   限定寻访: '#ffffff',
+  其他寻访: '#ffffff',
 };
 
 /** 大类颜色的**浅色底**（用作表头 / 卡片标题栏，避免大面积饱和色刺眼） */
@@ -78,6 +96,7 @@ export const CAT_TINT = {
   标准寻访: '#fff8d9',
   中坚寻访: '#e6f5fd',
   限定寻访: '#f2ecfe',
+  其他寻访: '#f1f5f9',
 };
 
 /** 大类颜色的**深色墨**（画在浅底上写字用，保证对比度） */
@@ -85,6 +104,7 @@ export const CAT_DEEP = {
   标准寻访: '#7a5c00',
   中坚寻访: '#00628f',
   限定寻访: '#5b21b6',
+  其他寻访: '#334155',
 };
 
 /**

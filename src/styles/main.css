@@ -959,6 +959,7 @@ table.grid.fup-tbl tbody td:nth-child(-n+2){position:sticky;z-index:2;background
 .badge.cat.c-std{background:#FFD524;border-color:#e6bf10;color:#5c4500}
 .badge.cat.c-mid{background:#0098DC;border-color:#0084c0;color:#fff}
 .badge.cat.c-lim{background:#8b5cf6;border-color:#7c4ded;color:#fff}
+.badge.cat.c-oth{background:#64748b;border-color:#566274;color:#fff}
 .pill-live{
   display:inline-block;padding:0 8px;border-radius:999px;font-size:12px;font-weight:700;
   color:var(--ok);background:var(--ok-bg);border:1px solid #b9e6d4;

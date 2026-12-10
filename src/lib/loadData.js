@@ -17,7 +17,10 @@
  *   banners_<server>.json  各服卡池表（**不含中坚**）
  *   banners_cla_<server>.json  中坚系列（常驻中坚寻访 + 中坚甄选，**可选**）
  *                              —— 来自官方解包数据，单独一个文件，加载后合并进上面那份
+ *   banners_oth_<server>.json  其他寻访（联动 / 跨年欢庆，**可选**）
+ *                              —— 同样来自官方解包数据，**不填干员**，加载后合并
  *   metadata.cla              中坚系列的元信息（按服 `{ generatedAt, count }`），左栏展示用
+ *   metadata.oth              其他寻访的元信息（同样按服），用于缓存版本号
  *
  * 另外还读**浏览器本地自设**的自定义卡池（`lib/customBanners.js`，不是 JSON 文件）——
  * 与 **已公布的全量卡池**去重后按服拆好交给 store；「进不进统计/图表」由 store 的全局开关决定。
@@ -71,17 +74,19 @@ function unwrap(json, key) {
 /**
  * 数据版本号 —— 把 metadata 里**所有**会随数据变化的日期拼起来（去掉 `-` 好认一点）。
  *
- * ⚠️ **六个都得带上**，不能只取 `generatedAt`（国服）：那样「只有国际服更新」时版本号不变，
+ * ⚠️ **九个都得带上**，不能只取 `generatedAt`（国服）：那样「只有国际服更新」时版本号不变，
  *    国际服用户的 `banners_en.json` 就仍然是浏览器里的旧那份 —— 正是要治的病。
- *    中坚那三个日期同理（它是单独一个文件、单独一条管线）。
- * 六个全空（新仓库 / 脏数据）时返回空串 → `dataUrl` 不加 `?v=`，退化成以前的行为。
+ *    中坚 / 其他寻访各三个日期同理（它们是单独文件、单独一条管线）。
+ * 九个全空（新仓库 / 脏数据）时返回空串 → `dataUrl` 不加 `?v=`，退化成以前的行为。
  */
 function versionOf(meta) {
   const strip = (s) => String(s || '').replace(/-/g, '');
   const cla = meta?.cla || {};
+  const oth = meta?.oth || {};
   return [
     meta?.generatedAt, meta?.enGeneratedAt, meta?.tcGeneratedAt,
     cla.sc?.generatedAt, cla.en?.generatedAt, cla.tc?.generatedAt,
+    oth.sc?.generatedAt, oth.en?.generatedAt, oth.tc?.generatedAt,
   ].map(strip).filter(Boolean).join('.');
 }
 
@@ -140,8 +145,9 @@ export async function loadSiteData() {
   const servers = [];
   /** 每服的 extras 索引（皮肤 / 密录 / 模组）—— UP 历史页的三角标记用 */
   const extrasByServer = {};
-  /** 中坚文件自带的元信息（仅作 `metadata.cla` 的兜底，见下） */
+  /** 中坚 / 其他寻访文件自带的元信息（仅作 `metadata.cla` / `metadata.oth` 的兜底，见下） */
   const claFromFile = {};
+  const othFromFile = {};
 
   for (const s of declared) {
     if (!s.available) {
@@ -167,6 +173,15 @@ export async function loadSiteData() {
       generatedAt: mid?.generatedAt ?? null,
       count: midBanners ? Object.keys(midBanners).length : null,
     };
+    /* 「联动寻访 + 跨年欢庆」也在单独文件里 —— 同一套解包管线产出、**不填干员**
+       （列表里显示为「—」），合并规则同中坚：后合并的优先，缺失不报错。 */
+    const oth = await getJSONOptional(`banners_oth_${s.id}.json`);
+    const othBanners = unwrap(oth, 'banners');
+    if (othBanners) Object.assign(banners, othBanners);
+    othFromFile[s.id] = {
+      generatedAt: oth?.generatedAt ?? null,
+      count: othBanners ? Object.keys(othBanners).length : null,
+    };
     bannersByServer[s.id] = banners;
     /* extras 也**按服**读（`skins_en.json` / `memoirs_tc.json` …），三份都可选。 */
     const [rawSkins, rawMemoirs, rawModules] = await Promise.all([
@@ -190,6 +205,11 @@ export async function loadSiteData() {
   const cla = { ...(meta.cla || {}) };
   for (const [id, v] of Object.entries(claFromFile)) {
     if (!cla[id]?.generatedAt) cla[id] = v;
+  }
+  /* 其他寻访的元信息同理（目前只用于缓存版本号，不在左栏展示）。 */
+  const oth = { ...(meta.oth || {}) };
+  for (const [id, v] of Object.entries(othFromFile)) {
+    if (!oth[id]?.generatedAt) oth[id] = v;
   }
 
   /* ---- 自定义卡池（浏览器本地自设，**可选**）----
@@ -238,7 +258,7 @@ export async function loadSiteData() {
   }
 
   return {
-    meta: { ...meta, servers, defaultServer, cla },
+    meta: { ...meta, servers, defaultServer, cla, oth },
     operators,
     categories: BANNER_CATEGORIES,
     bannersByServer,

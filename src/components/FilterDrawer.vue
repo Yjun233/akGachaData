@@ -23,7 +23,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { FIRST_UP_MODES, FIRST_UP_POOLS, UP_SORT_ROWS } from '../lib/constants.js';
+import { FIRST_UP_MODES, FIRST_UP_POOLS, UP_HISTORY_TYPES, UP_SORT_ROWS } from '../lib/constants.js';
 import { CROSS_ALLOWED_TYPES } from '../lib/crossServer.js';
 import { lastStdWord as lastStdWordOf, modeFirstLabel, modeWord } from '../lib/firstUp.js';
 import { useSiteStore } from '../stores/site.js';
@@ -707,7 +707,8 @@ function resetUp() {
         <!-- 两级按钮组：与卡池列表右栏共用同一个组件。
              「只看进店」时把「不可能有进店记录的类型」置灰（其余照常可选，两个条件叠加）。 -->
         <TypeButtons
-          :selected="site.upTypes" :disabled-types="site.upShopOnly ? site.noShopTypes : []"
+          :selected="site.upTypes" :only-types="UP_HISTORY_TYPES"
+          :disabled-types="site.upShopOnly ? site.noShopTypes : []"
           :label-text="upTypesLabel"
           @toggle="site.toggleUpType"
           @toggle-category="site.toggleUpCategory"

@@ -51,6 +51,13 @@ for (const s of availableServers) {
   } catch {
     /* 没有中坚文件就不合并 */
   }
+  /* 「其他寻访」（联动 / 跨年欢庆）同样在单独文件里，且**不填干员**。 */
+  try {
+    const oth = (await readJson(`banners_oth_${s.id}.json`)).banners;
+    if (oth) Object.assign(map, oth);
+  } catch {
+    /* 没有其他寻访文件就不合并 */
+  }
   bannersByServer[s.id] = map;
 }
 const curServer = (meta.servers || []).find((s) => s.id === meta.defaultServer) || {};

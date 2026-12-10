@@ -166,15 +166,17 @@ try {
   /* ⚠️ 「常驻中坚寻访 + 中坚甄选」现在放在**单独一个文件**里（`banners_cla_<server>.json`，
      来自官方解包数据），由站点侧 `loadData.js` 合并 —— 所以「卡池列表行数」的期望值
      = `metadata.bannerCount`（各脚本抓到的条数，**不含中坚**）+ 该文件里的中坚条数。 */
-  const claCount = (srv) => {
+  const extraCount = (prefix, srv) => {
     try {
-      const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', `banners_cla_${srv}.json`), 'utf8'));
+      const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', `${prefix}_${srv}.json`), 'utf8'));
       return Object.keys(j.banners || {}).length;
     } catch {
       return 0;
     }
   };
-  const BANNER_N = META.servers.find((x) => x.id === 'sc').bannerCount + claCount('sc');
+  const claCount = (srv) => extraCount('banners_cla', srv);
+  const othCount = (srv) => extraCount('banners_oth', srv);
+  const BANNER_N = META.servers.find((x) => x.id === 'sc').bannerCount + claCount('sc') + othCount('sc');
   /* 干员总数从 metadata 派生（**不写死** —— 会随新干员入库增长；头像数应与它一致） */
   const OP_N = META.operatorCount;
   const SNAP = META.generatedAt;
@@ -373,8 +375,10 @@ try {
   /* ---------------- 全站配色（大类三色 / 商店兑换绿色） ----------------
      一套颜色要同时落在 卡池列表徽章、统计页表与标题、UP 历史标记 上，
      所以断言分两层：常量正确 + 各处确实引用了它 + CSS 里的落地色值。 */
-  check('配色常量：大类三色', JSON.stringify(CAT_COLOR),
-    JSON.stringify({ 标准寻访: '#FFD524', 中坚寻访: '#0098DC', 限定寻访: '#8b5cf6' }));
+  check('配色常量：大类配色', JSON.stringify(CAT_COLOR),
+    JSON.stringify({
+      标准寻访: '#FFD524', 中坚寻访: '#0098DC', 限定寻访: '#8b5cf6', 其他寻访: '#64748b',
+    }));
   check('配色常量：商店兑换 = 绿色', SHOP.color, '#15803d');
   /* 2026-11-03：「大类」列删掉后，那套三色改套在**「类型」徽章**上（`.badge cat` + CAT_CLASS）。
      断言从「出现这三个类名」升级成「**同一个 class 里既有 `badge cat` 又有大类色**」——
@@ -383,8 +387,8 @@ try {
         实际是 `class="c-std badge cat"` —— 只能按 token 判，不能按顺序拼。 */
   {
     const badgeCls = [...bh.matchAll(/class="([^"]*\bbadge cat\b[^"]*)"/g)].map((m) => m[1]);
-    check('卡池列表：「类型」徽章穿大类三色（同一个 .badge.cat 上带 c-std / c-mid / c-lim）',
-      ['c-std', 'c-mid', 'c-lim'].every((c) => badgeCls.some((x) => x.includes(c)))
+    check('卡池列表：「类型」徽章穿大类配色（同一个 .badge.cat 上带 c-std / c-mid / c-lim / c-oth）',
+      ['c-std', 'c-mid', 'c-lim', 'c-oth'].every((c) => badgeCls.some((x) => x.includes(c)))
       && badgeCls.length === BANNER_N, true);
   }
   check('卡池列表：「店」标记走全站绿色变量',
@@ -496,9 +500,9 @@ try {
   check('统计页：只剩一个分隔块（星级已并入分节标题）',
     count(sh, /class="grp-sep"/g), 1);
 
-  /* 每张表的行数：与原型一致（2026-11-02 起 46 / 48 / 46 / 68 ——
-     当天快照的「感谢庆典」限定池新增 冻河(6★) / 奥尔佳(5★)，两张标准表各 +1 行；
-     2026-10-10 那次是 45 / 48 / 45 / 68，再往前 44 / 48 / 44 / 68） */
+  /* 每张表的行数：与原型一致（2026-12-04 数据更新后 47 / 48 / 47 / 68 ——
+     新增干员让两张标准表各 +1 行；2026-11-02 那次是 46 / 48 / 46 / 68，
+     2026-10-10 是 45 / 48 / 45 / 68，再往前 44 / 48 / 44 / 68） */
   const tableRows = (html, anchor) => {
     const start = html.indexOf(`id="${anchor}"`);
     const t = html.indexOf('<tbody>', start);
@@ -506,9 +510,9 @@ try {
     return count(html.slice(t, e), /<tr[\s>]/g);
   };
   const sizes = ['s-6-std', 's-6-mid', 's-5-std', 's-5-mid'].map((a) => tableRows(sh, a));
-  check('统计页：四张表行数 46 / 48 / 46 / 68', sizes.join(','), '46,48,46,68');
+  check('统计页：四张表行数 47 / 48 / 47 / 68', sizes.join(','), '47,48,47,68');
   check('统计页总行数 = 参与统计干员数',
-    sizes.reduce((a, b) => a + b, 0), 208);
+    sizes.reduce((a, b) => a + b, 0), 210);
 
   /* 参考日期往回拨 → 中坚 / 标准的分组要跟着动（2026-10-31 用户报的 bug）：
      那些「后来才迁入中坚」的干员，回看时应该还在标准表里。
@@ -522,7 +526,7 @@ try {
        参考日期越早、参与统计的干员越少（那时还没 UP 过的人根本不进表）——
        总数只会变少，这是既有口径，不是这次改动带来的。 */
     check('统计页：回看时总行数只会更少（还没 UP 过的人不参与统计），不会凭空多出来',
-      pastSizes.reduce((a, b) => a + b, 0) <= 208, true);
+      pastSizes.reduce((a, b) => a + b, 0) <= 210, true);
     /* 2026-03-26 才迁入中坚那批（六星：号角/多萝西/澄闪/老鲤/艾丽妮/菲亚梅塔/黑键）
        —— 2025-06 时还在标准寻访里 */
     const SAMPLE = '澄闪';
@@ -541,9 +545,9 @@ try {
   check('统计页：可见卡池数 = 开始日不晚于当天的卡池数',
     new RegExp(`可见卡池 ${visibleOf(banners.store)} 个`).test(sh), true);
   /* 参与统计的干员数只在新干员入库时才会变（不像卡池数每周都动），保留字面量当黄金值。
-     2026-11-02：206 → 208（感谢庆典快照新增 冻河 6★ / 奥尔佳 5★；塔露拉是限定，不计入）。
-     2026-10-10：204 → 206（快照新增 克莱门莎 / 德·托莱多）。 */
-  check('统计页：参与统计干员 208 位', /参与统计干员 208 位/.test(sh), true);
+     2026-12-04：208 → 210；2026-11-02：206 → 208（感谢庆典快照新增 冻河 6★ / 奥尔佳 5★；
+     塔露拉是限定，不计入）。2026-10-10：204 → 206（快照新增 克莱门莎 / 德·托莱多）。 */
+  check('统计页：参与统计干员 210 位', /参与统计干员 210 位/.test(sh), true);
 
   /* ---------------- 出率提升记录：右栏「高亮干员」（2026-10-16 用户加） ----------------
      纯视觉标记：命中的行加**浅黄底**（`.hl`），**不筛行、不改次数、不进复制内容**。
@@ -575,9 +579,9 @@ try {
     hlPerTable.reduce((a, b) => a + b, 0), 2);
   check('高亮干员：命中的正是选中的那两位',
     hlPicked.every((n) => new RegExp(`<tr class="hl">[\\s\\S]{0,260}?>${n}</b>`).test(hlHtml)), true);
-  check('高亮干员：**不筛行** —— 四张表行数仍是 46 / 48 / 46 / 68',
+  check('高亮干员：**不筛行** —— 四张表行数仍是 47 / 48 / 47 / 68',
     ['s-6-std', 's-6-mid', 's-5-std', 's-5-mid'].map((a) => tableRows(hlHtml, a)).join(','),
-    '46,48,46,68');
+    '47,48,47,68');
 
   /* ⚠️ 底色是加在 **`<tr>`** 上的：前两列是 sticky 冻结列、走 `background:inherit`，
      所以只要给行设底色，冻结列会自动跟上 —— 这两条 CSS 约定缺一不可。 */
@@ -620,9 +624,9 @@ try {
       .map((a) => rowsWithClass(muteHtml, a, 'mute')).reduce((a, b) => a + b, 0), 2);
   check('置灰干员：灰罩只落在这两位身上',
     [allNames[2], allNames[4]].every((n) => new RegExp(`<tr class="mute">[\\s\\S]{0,260}?>${n}</b>`).test(muteHtml)), true);
-  check('置灰干员：**不筛行**（四张表行数仍是 46 / 48 / 46 / 68）',
+  check('置灰干员：**不筛行**（四张表行数仍是 47 / 48 / 47 / 68）',
     ['s-6-std', 's-6-mid', 's-5-std', 's-5-mid'].map((a) => tableRows(muteHtml, a)).join(','),
-    '46,48,46,68');
+    '47,48,47,68');
 
   /* 互斥：后选的一边把同名条目从另一边摘掉（两个方向都验） */
   const mutexA = await renderRoute('/operators', (s) => {
@@ -650,7 +654,7 @@ try {
       /合并中坚寻访三个次数[\s\S]{0,500}?隐藏被置灰的干员/.test(sh)
       && count(sh, />隐藏被置灰的干员</g) === 1, true);
     check('隐藏置灰：默认关（表格行数不变）',
-      `${stats.store.statGrayedHidden}|${tableRows(sh, 's-6-std')}`, `false|46`);
+      `${stats.store.statGrayedHidden}|${tableRows(sh, 's-6-std')}`, `false|47`);
 
     const libC = await vite.ssrLoadModule('/src/lib/stats.js');
     const hidden = await renderRoute('/operators', (s) => {
@@ -662,11 +666,11 @@ try {
     check('隐藏置灰：那 3 位所在的表少 3 行，其余表不受影响',
       `${tableRows(hidden.html, 's-6-std')}|${tableRows(hidden.html, 's-6-mid')}|`
       + `${tableRows(hidden.html, 's-5-std')}|${tableRows(hidden.html, 's-5-mid')}`,
-      '43|48|46|68');
+      '44|48|47|68');
     check('隐藏置灰：被藏的行**根本没渲染**（不是染色），且表格里一个 mute 都不剩',
       count(hidden.html, /<tr class="mute"/g), 0);
     check('隐藏置灰：复制数据同源 —— `statGroups` 也跟着少 3 位',
-      hidden.store.statGroups['6-std'].length, 43);
+      hidden.store.statGroups['6-std'].length, 44);
     check('隐藏置灰：只影响显示 —— `statRows`（统计口径 / 一键置灰规则用的全量）一行没少',
       `${hidden.store.statRows.length}|${stats.store.statRows.length}`,
       `${stats.store.statRows.length}|${stats.store.statRows.length}`);
@@ -1040,9 +1044,9 @@ try {
     && /\.cnt-merge \.cnt-std\{color:#a97400/.test(cssAll), true);
   check('合并三个次数：标准寻访表完全不受影响（仍是「次数」一列、没有 cnt-merge）',
     !/cnt-merge/.test(mStd6) && count(mStd6, />次数<span class="arw">/g) === 2, true);
-  check('合并三个次数：**不筛行**（四张表行数仍是 46 / 48 / 46 / 68）',
+  check('合并三个次数：**不筛行**（四张表行数仍是 47 / 48 / 47 / 68）',
     ['s-6-std', 's-6-mid', 's-5-std', 's-5-mid'].map((a) => tableRows(mh, a)).join(','),
-    '46,48,46,68');
+    '47,48,47,68');
   /* 防复发：别把「总次数 / 标准次数」等关键词写进模板注释（SSR 会原样输出） */
   check('合并三个次数：渲染出的 HTML 里没有夹带次数关键词的模板注释',
     !/<!--[^>]*(?:总次数|标准次数|中坚次数)/.test(mh), true);
@@ -1626,7 +1630,7 @@ try {
   const imgStats = await renderRoute('/operators', (s) => s.setAvatarMode('image'));
   /* 统计页用**长方形蒙版**（.avt-rect，宽是高 2 倍），与卡池列表的方形头像 .av 区分开。
      ⚠️ 类名 token 匹配（真图那层 class = `avt-rect avt-real`）。 */
-  check('图片模式：统计表每人一个长方形蒙版头像', count(imgStats.html, /class="avt-rect[ "]/g), 208);
+  check('图片模式：统计表每人一个长方形蒙版头像', count(imgStats.html, /class="avt-rect[ "]/g), 210);
   check('图片模式：统计表不再渲染干员名', !/<b>推进之王<\/b>/.test(imgStats.html), true);
   check('图片模式：统计表仍保留次数数字', /class="num"/.test(imgStats.html), true);
   /* ⚠️ 行高一致性靠 `img-mode` 那句钩子 + `.avt-rect` 的绝对定位：
@@ -1646,7 +1650,7 @@ try {
     /<span class="avt-img">/.test(imgStats.html)
     && /class="avt-rect avt-real"/.test(imgStats.html), true);
   check('图片模式：每张头像都垫了一层首字占位（`.avt-fallback`，与真图同数）',
-    count(imgStats.html, /class="avt-fallback"/g), 208);
+    count(imgStats.html, /class="avt-fallback"/g), 210);
   check('图片模式：占位层是内联 SVG 首字占位图（data:image/svg+xml，不发网络请求）',
     /class="avt-fallback"[^>]*background-image:url\(&quot;data:image\/svg\+xml,/.test(imgStats.html), true);
   /* 卡池列表（.av 方头像）同样要有占位层 —— 三处 DOM 共用同一个组件 */
@@ -1866,7 +1870,7 @@ try {
   check('UP 历史页：横向滚动条会重新贴到最右（切服 / 切星级 + 宽度变化）',
     /watch\(\(\) => \[site\.server, site\.upRarity\][\s\S]{0,80}?scrollToRight\(\)/.test(upSrc)
     && /new ResizeObserver/.test(upSrc) && /pinned/.test(upSrc), true);
-  check('UP 历史页：名字列每人一行（94 行）', count(uh, /class="tl-name"/g), 94);
+  check('UP 历史页：名字列每人一行（95 行）', count(uh, /class="tl-name"/g), 95);
   /* 页内说明块已移除（2026-09-30 精简），版权与来源声明统一放在左栏底部 */
   check('左栏底部：数据来源 + 版权声明',
     /卡池信息来源/.test(uh) && /版权属于鹰角网络/.test(uh), true);
@@ -2086,8 +2090,8 @@ try {
   /* 切到五星 */
   const upFive = await renderRoute('/up-history', (s) => s.setUpRarity(5));
   check('切到五星：分节切到 uh5', upFive.html.includes('id="uh5"') && !upFive.html.includes('id="uh6"'), true);
-  check('切到五星：卡片头统计（五星 114 位 · …）', /五星 114 位 ·/.test(plain(upFive.html)), true);
-  check('切到五星：五星行数 114', upFive.store.upHistory.five.length, 114);
+  check('切到五星：卡片头统计（五星 115 位 · …）', /五星 115 位 ·/.test(plain(upFive.html)), true);
+  check('切到五星：五星行数 115', upFive.store.upHistory.five.length, 115);
   check('切到五星：仍有两个图表容器', count(upFive.html, /class="echart"/g), 2);
 
   /* ---------------- 时间轴「真的能画出来」吗 ----------------
@@ -2547,9 +2551,9 @@ try {
   if (EN?.available) {
     const enHome = await renderRoute('/', (s) => s.setServer('en'));
     check('国际服：当前服务器切到 en', enHome.store.server, 'en');
-    check('国际服：卡池行数 = metadata.en.bannerCount + 中坚条数',
+    check('国际服：卡池行数 = metadata.en.bannerCount + 中坚条数 + 其他寻访条数',
       count(enHome.html.slice(enHome.html.indexOf('<tbody>'), enHome.html.indexOf('</tbody>')), /<tr[\s>]/g),
-      EN.bannerCount + claCount('en'));
+      EN.bannerCount + claCount('en') + othCount('en'));
     /* ⚠️ 国际服卡池的 `name` 现在也是**国服中文名**（英文名挪到 `enName`、本站暂不展示），
        所以这里不能再断言「渲染出英文卡池名」。 */
     check('国际服：卡池名已是国服中文名（只有 scName，`name` 已删）',
@@ -2611,9 +2615,9 @@ try {
     check('繁中服：当前服务器切到 tc', tcHome.store.server, 'tc');
     /* ⚠️ 繁中服有 2 个「已公布但还没开始」的池子（最新到 10-22）—— 卡池列表的结束日期默认取
        数据上界，所以它们照常显示、行数 = bannerCount；只有**统计页**按参考日期过滤。 */
-    check('繁中服：卡池行数 = metadata.tc.bannerCount + 中坚条数',
+    check('繁中服：卡池行数 = metadata.tc.bannerCount + 中坚条数 + 其他寻访条数',
       count(tcHome.html.slice(tcHome.html.indexOf('<tbody>'), tcHome.html.indexOf('</tbody>')), /<tr[\s>]/g),
-      TC.bannerCount + claCount('tc'));
+      TC.bannerCount + claCount('tc') + othCount('tc'));
     check('繁中服：序号类卡池名（常驻标准寻访 / 常驻中坚寻访 / 中坚甄选 / 联合行动…）',
       tcNames.some((n) => /^常驻标准寻访\d+$/.test(n))
       && tcNames.some((n) => /^常驻中坚寻访\d+$/.test(n))

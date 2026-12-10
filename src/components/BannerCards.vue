@@ -44,13 +44,19 @@ const opsOf = (b, rarity) => b.upOperators.filter((o) => o.rarity === rarity);
         <span class="bcard-date">{{ b.startDate }} ~ {{ b.endDate }}</span>
         <span class="badge cat" :class="CAT_CLASS[site.categories[b.type]]">{{ TYPE_LABEL[b.type] }}</span>
       </div>
-      <div v-if="opsOf(b, 6).length" class="bcard-row">
+      <div class="bcard-row">
         <span class="k">出率提升 6★</span>
-        <span class="v"><OpTag v-for="o in opsOf(b, 6)" :key="o.scCharName" :op="o" /></span>
+        <span class="v">
+          <span v-if="!opsOf(b, 6).length" class="dash">—</span>
+          <OpTag v-for="o in opsOf(b, 6)" :key="o.scCharName" :op="o" />
+        </span>
       </div>
-      <div v-if="opsOf(b, 5).length" class="bcard-row">
+      <div class="bcard-row">
         <span class="k">出率提升 5★</span>
-        <span class="v"><OpTag v-for="o in opsOf(b, 5)" :key="o.scCharName" :op="o" /></span>
+        <span class="v">
+          <span v-if="!opsOf(b, 5).length" class="dash">—</span>
+          <OpTag v-for="o in opsOf(b, 5)" :key="o.scCharName" :op="o" />
+        </span>
       </div>
     </div>
   </div>

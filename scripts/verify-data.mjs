@@ -61,6 +61,14 @@ const claCountOf = (srv) => {
     return 0;
   }
 };
+/** 「其他寻访」条数（`banners_oth_<server>.json`，联动 / 跨年欢庆）—— 同样单独文件、加载后合并 */
+const othCountOf = (srv) => {
+  try {
+    return Object.keys(read(`banners_oth_${srv}.json`).banners || {}).length;
+  } catch {
+    return 0;
+  }
+};
 
 const meta = read('metadata.json');
 const rawOperators = read('operators.json');
@@ -74,6 +82,12 @@ try {
   Object.assign(bannerMap, read('banners_cla_sc.json').banners);
 } catch {
   /* 没有中坚文件（旧快照）就不合并 */
+}
+/* 「其他寻访」（联动 / 跨年欢庆）同理，**不填干员**。 */
+try {
+  Object.assign(bannerMap, read('banners_oth_sc.json').banners);
+} catch {
+  /* 没有其他寻访文件就不合并 */
 }
 
 /* 与 src/lib/loadData.js 保持一致：operators.json 以 charId 为键，前端按**干员中文名**
@@ -120,10 +134,12 @@ const check = (label, actual, expected) => {
 
 // ---- 站点级 ----
 check('干员总数', Object.keys(operators).length, meta.operatorCount);
-check('卡池总数', banners.length, meta.servers.find((s) => s.id === 'sc').bannerCount + claCountOf('sc'));
+check('卡池总数', banners.length,
+  meta.servers.find((s) => s.id === 'sc').bannerCount + claCountOf('sc') + othCountOf('sc'));
 /* ⚠️ 黄金值：**新干员首次进 UP 就会变**（2026-11-02 由 206 → 208，感谢庆典新增 冻河 / 奥尔佳；
-   塔露拉是限定，不计入）。不派生是故意的 —— 它正是「参与统计的干员有没有变多」的哨兵。 */
-check('参与统计干员数', rows.length, 208);
+   塔露拉是限定，不计入；2026-12-04 数据更新 → 210）。不派生是故意的 ——
+   它正是「参与统计的干员有没有变多」的哨兵。 */
+check('参与统计干员数', rows.length, 210);
 
 /* ---- 头像可达性（2026-10-29 加的哨兵；当天下午改成「逐文件 sha」后同步升级）----
    线上头像的 URL = `cdn.jsdelivr.net/gh/<资源仓库>@<sha>/avatars/<charId>.png`，
@@ -871,8 +887,9 @@ check('标/中：进场日就是当天 → 中（闭区间，与右栏「已属�
    ⚠️ 缺这个键就跳过（旧快照 / 镜像还没产出时不报错）。 */
 for (const srv of ['sc', 'en', 'tc']) {
   const cla = meta.cla?.[srv];
-  if (!cla) continue;
-  check(`metadata.cla.${srv}.count = banners_cla_${srv}.json 条数`, cla.count, claCountOf(srv));
+  if (cla) check(`metadata.cla.${srv}.count = banners_cla_${srv}.json 条数`, cla.count, claCountOf(srv));
+  const oth = meta.oth?.[srv];
+  if (oth) check(`metadata.oth.${srv}.count = banners_oth_${srv}.json 条数`, oth.count, othCountOf(srv));
 }
 
 /* ---------------- 卡池的三个名字字段（name / scName / enName） ----------------
@@ -917,7 +934,7 @@ if (fs.existsSync(path.join(RES_DIR, 'banners_en.json'))) {
   check('国际服卡池数 = metadata.en.bannerCount', enBanners.length, enMeta.bannerCount);
   check('国际服卡池的开头 = metadata.en.earliestBanner',
     Object.keys(enMap).length ? enBanners.map((b) => b.startDate).sort()[0] : null, enMeta.earliestBanner);
-  check('国际服 type 都在本站 11 种之内', enBanners.every((b) => b.type in TYPE_LABEL), true);
+  check('国际服 type 都在本站类型表内', enBanners.every((b) => b.type in TYPE_LABEL), true);
   check('国际服 ID 的类型段与 type 一致', enBanners.every((b) => b.id.includes(`_${b.type}_`)), true);
   check('国际服 UP 干员都能按中文名对上干员表',
     enBanners.every((b) => b.upOperators.every((o) => operators[o.scCharName])), true);
@@ -1018,13 +1035,19 @@ if (fs.existsSync(path.join(RES_DIR, 'banners_tc.json'))) {
   } catch {
     /* 没有中坚文件就不合并 */
   }
+  try {
+    Object.assign(tcMap, read('banners_oth_tc.json').banners);
+  } catch {
+    /* 没有其他寻访文件就不合并 */
+  }
   const tcBanners = Object.entries(tcMap).map(([id, b]) => ({ id, ...b }));
   const ofType = (t) => tcBanners.filter((b) => b.type === t);
 
-  check('繁中服卡池数 = metadata.tc.bannerCount + 中坚条数', tcBanners.length, tcMeta.bannerCount + claCountOf('tc'));
+  check('繁中服卡池数 = metadata.tc.bannerCount + 中坚条数 + 其他寻访条数',
+    tcBanners.length, tcMeta.bannerCount + claCountOf('tc') + othCountOf('tc'));
   check('繁中服卡池的开头 = metadata.tc.earliestBanner',
     tcBanners.map((b) => b.startDate).sort()[0], tcMeta.earliestBanner);
-  check('繁中服 type 都在本站 11 种之内', tcBanners.every((b) => b.type in TYPE_LABEL), true);
+  check('繁中服 type 都在本站类型表内', tcBanners.every((b) => b.type in TYPE_LABEL), true);
   check('繁中服 ID 的类型段与 type 一致', tcBanners.every((b) => b.id.includes(`_${b.type}_`)), true);
   check('繁中服 UP 干员都能按中文名对上干员表',
     tcBanners.every((b) => b.upOperators.every((o) => operators[o.scCharName])), true);
@@ -1598,8 +1621,8 @@ const upAll = computeUpHistory({ banners, categories, operatorByName: operators,
 const upWithMid = computeUpHistory({
   banners, categories, operatorByName: operators, relDateOf, classicDateOf,
 });
-check('UP 历史：六星 / 五星干员数', `${upAll.six.length}/${upAll.five.length}`, '94/114');
-check('UP 历史：已排除限定干员（合计 = 全部 5/6 星 − 27 位限定）', upAll.all.length, 208);
+check('UP 历史：六星 / 五星干员数', `${upAll.six.length}/${upAll.five.length}`, '95/115');
+check('UP 历史：已排除限定干员（合计 = 全部 5/6 星 − 27 位限定）', upAll.all.length, 210);
 check('UP 历史：不含任何限定干员',
   upAll.all.every((r) => !operators[r.name]?.isLimited), true);
 /* 标记总数改成**独立算一遍**：把每个卡池里 5/6★ 且非限定的 UP 干员数加起来。
@@ -1698,9 +1721,10 @@ const upStd = computeUpHistory({
 check('UP 历史：按类型筛选后只含该类型',
   upStd.all.every((r) => r.marks.every((m) => m.type === 'double')), true);
 /* 同上：随新卡池增长（2026-10-23 新增 常驻标准寻访196 → 187/975 → 188/980；
-   2026-11-13 新增一期 → 188/985；2026-11-19 快照 → 189/990） */
+   2026-11-13 新增一期 → 188/985；2026-11-19 快照 → 189/990；
+   2026-12-04 数据更新 → 189/995） */
 check('UP 历史：只选 double 的干员 / 标记数',
-  `${upStd.all.length}/${upStd.all.reduce((a, r) => a + r.count, 0)}`, '189/990');
+  `${upStd.all.length}/${upStd.all.reduce((a, r) => a + r.count, 0)}`, '189/995');
 
 const upSort = computeUpHistory({
   banners, categories, operatorByName: operators, relDateOf, sort: 'lastUp-desc',
@@ -1818,6 +1842,11 @@ for (const [file, label, srv] of [
     Object.assign(map, read(`banners_cla_${srv}.json`).banners);
   } catch {
     /* 没有中坚文件就只判主文件 */
+  }
+  try {
+    Object.assign(map, read(`banners_oth_${srv}.json`).banners);
+  } catch {
+    /* 没有其他寻访文件就只判主文件 */
   }
   const shopTypes = new Set();
   let clafesShop = 0;
@@ -2330,6 +2359,9 @@ if (skinsFile) {
     try {
       Object.assign(srvMap, read(`banners_cla_${srv}.json`).banners);
     } catch { /* 没有中坚文件 */ }
+    try {
+      Object.assign(srvMap, read(`banners_oth_${srv}.json`).banners);
+    } catch { /* 没有其他寻访文件 */ }
     const srvSkins = {};
     for (const s of read(`skins_${srv}.json`).skins || []) (srvSkins[s.scCharName] ||= []).push(s);
     const srvMem = {};
@@ -2387,8 +2419,13 @@ check('卡池所属活动：卡池已不再输出 actType / actName 两个旧字
   scBanners.filter((b) => 'actType' in b || 'actName' in b).length, 0);
 check('单六寻访：都有 canRerun / rerunKind',
   scSingles.filter((b) => 'canRerun' in b && 'rerunKind' in b).length, scSingles.length);
-check('单六寻访：非单六寻访不带 canRerun（常驻轮换池谈复刻没意义）',
-  scBanners.filter((b) => b.type !== 'single' && 'canRerun' in b).length, 0);
+check('单六寻访：非单六 / 联动寻访不带 canRerun（常驻轮换池谈复刻没意义）',
+  scBanners.filter((b) => b.type !== 'single' && b.type !== 'collab' && 'canRerun' in b).length, 0);
+/* 联动寻访（其他寻访大类）**必须带** canRerun=false，rerunKind 只有首发 / 复刻。 */
+const scCollabs = scBanners.filter((b) => b.type === 'collab');
+check('联动寻访：canRerun 全部为 false', scCollabs.every((b) => b.canRerun === false), true);
+check('联动寻访：rerunKind 只有首发 / 复刻',
+  scCollabs.every((b) => ['首发', '复刻'].includes(b.rerunKind)), true);
 /* ⚠️ **允许 `null`**：非周五那几轮 CI **不读解包表**，新池的 rerunKind 只能等下周五补上
    （`fetch-data.mjs` 会打印「N 个新池暂缺 rerunKind（下周五补上）」）。
    2026-10-10（周六）新上的「海渊巡游」正是这种 —— 不能因为它是 null 就判红。 */
@@ -2624,7 +2661,9 @@ for (const [srv, label] of [['en', '国际服'], ['tc', '繁中服']]) {
     const main = read(`banners_${srv}.json`);
     const claFile = `banners_cla_${srv}.json`;
     const cla = fs.existsSync(path.join(RES_DIR, claFile)) ? (read(claFile).banners || {}) : {};
-    crossByServer[srv] = { ...main, ...cla };
+    const othFile = `banners_oth_${srv}.json`;
+    const oth = fs.existsSync(path.join(RES_DIR, othFile)) ? (read(othFile).banners || {}) : {};
+    crossByServer[srv] = { ...main, ...cla, ...oth };
   }
   const realEntries = buildCrossEntries(crossByServer);
   const realBounds = crossBounds(realEntries);

@@ -27,7 +27,16 @@ const claCount = (srv) => {
     return 0;
   }
 };
-const BANNER_N = META.servers.find((s) => s.id === 'sc').bannerCount + claCount('sc');
+/* 「其他寻访」（联动 / 跨年欢庆）也是单独文件，同样要算进期望条数。 */
+const othCount = (srv) => {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(RES_DATA, `banners_oth_${srv}.json`), 'utf8'));
+    return Object.keys(j.banners || {}).length;
+  } catch {
+    return 0;
+  }
+};
+const BANNER_N = META.servers.find((s) => s.id === 'sc').bannerCount + claCount('sc') + othCount('sc');
 const SNAP = META.generatedAt;
 /* 可用 / 不可用的服务器也从 metadata 派生（2026-10-01 起国际服已接入，
    以前写死「只有国服可用」的断言会随着数据变化而失效）。 */
@@ -276,9 +285,9 @@ const checks = [
   ['预渲染：不输出宽表格', count(wide.preBanners, /<table/g), 0],
 
   // ---- 统计页 ----
-  // ⚠️ 黄金值：只在新干员入库时变（2026-11-02 由 206 → 208，感谢庆典新增 冻河 / 奥尔佳；
-  //   塔露拉是限定，不计入）
-  ['统计页：数据行', count(wide.stats, /<tr/g) - 8, 208],
+  // ⚠️ 黄金值：只在新干员入库时变（2026-12-04 由 208 → 210；2026-11-02 由 206 → 208，
+  //   感谢庆典新增 冻河 / 奥尔佳；塔露拉是限定，不计入）
+  ['统计页：数据行', count(wide.stats, /<tr/g) - 8, 210],
   ['统计页：四节标题', ['1.1','1.2','2.1','2.2'].every(x => wide.stats.includes('>' + x + '<')), true],
   ['统计页：分组表头单元格（两行表头）', count(wide.stats, /class="group"/g), 8],
   ['统计页：跨两行的表头单元格', count(wide.stats, /rowspan="2"/g), 8],
