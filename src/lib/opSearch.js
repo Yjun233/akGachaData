@@ -1,11 +1,13 @@
 /**
  * 干员名搜索（右栏「UP 干员」多选框的候选匹配，纯函数）。
  *
- * 一个干员要能被**三种写法**搜到，缺一不可：
+ * 一个干员要能被**五种写法**搜到：
  *  - 汉字名：`银灰`（也支持只打一部分，如 `银`）
  *  - **全拼**：`yinhui`（连续小写、不带分隔；粘来的 `yin hui` 也算，见 normalizeKeyword）
  *  - **拼音首字母**：`yh`
- * 拉丁名（`W` / `Mon3tr`）没有汉字，就没有拼音可言 —— 三种键一起退化成名字本身，
+ *  - **英文名**：`SilverAsh`（由调用方通过 `aliasesOf` 提供 `enName`）
+ *  - **日文名**：`シルバーアッシュ`（同上，`jpName`）
+ * 拉丁名（`W` / `Mon3tr`）没有汉字，就没有拼音可言 —— 键退化成名字本身，
  * 于是照名字搜（大小写不敏感）依然好使。
  *
  * ⚠️ 拼音字典（pinyin-pro）是**懒加载**的，不跟着入口包走：
@@ -37,18 +39,32 @@ export function ensurePinyin() {
 /** 字典是否已就位（只为调试/测试方便） */
 export const pinyinReady = () => !!pinyinFn;
 
-/** name → { name, lower, full, initials }（全部小写），字典到位后只算一次 */
+/**
+ * 关键词归一化：转小写、去掉拉丁变音符号与常见标点 / 空白
+ * （`yin hui` = `yinhui`、`Kal'tsit` = `kaltsit`、`Mr. Nothing` = `mrnothing`）。
+ * 空串表示「没有关键词」——调用方据此跳过匹配。
+ */
+export const normalizeKeyword = (q) => String(q ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[\s'’.·・\-_]/g, '');
+
+/** name → { name, lower, full, initials, alts }（全部小写），字典到位后只算一次 */
 const keysCache = new Map();
 
-/** 干员名 → 搜索用的三个键 */
-export function opSearchKeys(name) {
+/** 干员名 → 搜索用的键；`aliases` 是同一干员的英文名 / 日文名 */
+export function opSearchKeys(name, aliases = []) {
   const key = String(name ?? '');
-  const hit = keysCache.get(key);
+  /* 别名影响结果 → 缓存键要把它们带上（同一位干员在不同服可能给不同别名） */
+  const alts = aliases.map(normalizeKeyword).filter(Boolean);
+  const cacheKey = alts.length ? `${key}\u0000${alts.join('\u0000')}` : key;
+  const hit = keysCache.get(cacheKey);
   if (hit) return hit;
 
-  const lower = key.toLowerCase();
+  const lower = normalizeKeyword(key);
   const han = key.replace(/[^\u4e00-\u9fa5]/g, '');
-  /* 拉丁名（W / Mon3tr…）没有汉字：三种键退化成同一个名字，无需等字典 */
+  /* 拉丁名（W / Mon3tr…）没有汉字：键退化成同一个名字，无需等字典 */
   const canPinyin = !!han && !!pinyinFn;
   const full = canPinyin
     ? pinyinFn(han, { toneType: 'none', type: 'array' }).join('').toLowerCase()
@@ -57,33 +73,29 @@ export function opSearchKeys(name) {
     ? pinyinFn(han, { pattern: 'first', toneType: 'none', type: 'array' }).join('').toLowerCase()
     : (han ? '' : lower);
 
-  const keys = { name: key, lower, full, initials };
+  const keys = { name: key, lower, full, initials, alts };
   /* ⚠️ 「有汉字但字典还没到」的结果**不能缓存**（它只是暂时的空拼音） */
-  if (!han || canPinyin) keysCache.set(key, keys);
+  if (!han || canPinyin) keysCache.set(cacheKey, keys);
   return keys;
 }
 
-/**
- * 关键词归一化：去首尾空白 + **去掉内部空格**（`yin hui` 与 `yinhui` 等价）+ 转小写。
- * 空串表示「没有关键词」——调用方据此跳过匹配。
- */
-export const normalizeKeyword = (q) => String(q ?? '').trim().toLowerCase().replace(/\s+/g, '');
-
-/** 这个名字是否命中关键词：汉字 / 全拼 / 首字母，子串命中任一即可 */
-export function matchOperator(name, keyword) {
+/** 这个名字是否命中关键词：汉字 / 全拼 / 首字母 / 英文 / 日文，子串命中任一即可 */
+export function matchOperator(name, keyword, aliases = []) {
   const q = normalizeKeyword(keyword);
   if (!q) return true;
-  const k = opSearchKeys(name);
-  return k.lower.includes(q) || k.full.includes(q) || k.initials.includes(q);
+  const k = opSearchKeys(name, aliases);
+  return k.lower.includes(q) || k.full.includes(q) || k.initials.includes(q)
+    || k.alts.some((a) => a.includes(q));
 }
 
 /** 命中质量：0 完全相等 < 1 前缀 < 2 中间（越小越靠前，用于候选排序） */
-export function matchRank(name, keyword) {
+export function matchRank(name, keyword, aliases = []) {
   const q = normalizeKeyword(keyword);
   if (!q) return 0;
-  const k = opSearchKeys(name);
-  if (k.lower === q || k.full === q || k.initials === q) return 0;
-  if (k.lower.startsWith(q) || k.full.startsWith(q) || k.initials.startsWith(q)) return 1;
+  const k = opSearchKeys(name, aliases);
+  if (k.lower === q || k.full === q || k.initials === q || k.alts.some((a) => a === q)) return 0;
+  if (k.lower.startsWith(q) || k.full.startsWith(q) || k.initials.startsWith(q)
+    || k.alts.some((a) => a.startsWith(q))) return 1;
   return 2;
 }
 
@@ -91,17 +103,19 @@ export function matchRank(name, keyword) {
  * 候选干员名：从 `names` 里挑出命中关键词的，去掉已选中的，按命中质量排序（同分保持原顺序）。
  * @param {string[]} names    候选池（一般是 Object.keys(site.operators)）
  * @param {string}   keyword  搜索框里的字
- * @param {object}   opts     { exclude: 已选中的名字, limit: 最多返回几个 }
+ * @param {object}   opts     { exclude: 已选中的名字, limit: 最多返回几个,
+ *                              aliasesOf: (name) => [英文名, 日文名] }
  */
-export function searchOperators(names, keyword, { exclude = [], limit = 30 } = {}) {
+export function searchOperators(names, keyword, { exclude = [], limit = 30, aliasesOf = null } = {}) {
   const q = normalizeKeyword(keyword);
   if (!q) return [];
   const skip = exclude.length ? new Set(exclude) : null;
   const hits = [];
   for (const name of names) {
     if (skip && skip.has(name)) continue;
-    if (!matchOperator(name, q)) continue;
-    hits.push({ name, rank: matchRank(name, q) });
+    const aliases = aliasesOf ? aliasesOf(name) || [] : [];
+    if (!matchOperator(name, q, aliases)) continue;
+    hits.push({ name, rank: matchRank(name, q, aliases) });
   }
   /* Array.prototype.sort 是稳定的（ES2019+）→ 同分保持 names 的原始顺序 */
   hits.sort((a, b) => a.rank - b.rank);

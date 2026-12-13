@@ -2,7 +2,8 @@
 /**
  * 干员多选（搜索 + chip）—— 就是右栏「UP 干员」那套交互，抽出来给自定义卡池弹窗复用。
  *
- * 交互：打字 → 出候选（名字 / 全拼 / 首字母，见 `lib/opSearch.js`）→ 点候选加入、点 chip 移除；
+ * 交互：打字 → 出候选（名字 / 全拼 / 首字母 / 英文名 / 日文名，见 `lib/opSearch.js`）
+ *       → 点候选加入、点 chip 移除；
  *       回车取第一个候选、Esc 清空输入。
  * ⚠️ 拼音库**按需加载**（`ensurePinyin()`），加载完才开始出候选 —— 只在真正用到时才加载，
  *    不占首屏（照抄 FilterDrawer 的做法）。
@@ -114,9 +115,15 @@ function askPinyin() {
   ensurePinyin().then(() => { pinyinReady.value = true; });
 }
 
+/** 干员表里的英文 / 日文名 —— 搜索时跟中文名、拼音一起匹配 */
+const aliasesOf = (n) => {
+  const op = site.operators[n];
+  return op ? [op.enName, op.jpName] : [];
+};
+
 const candidates = computed(() => {
   if (props.disabled || !pinyinReady.value) return [];
-  return searchOperators(props.pool, q.value, { exclude: props.modelValue });
+  return searchOperators(props.pool, q.value, { exclude: props.modelValue, aliasesOf });
 });
 
 function pick(n) {

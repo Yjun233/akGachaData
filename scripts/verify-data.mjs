@@ -1828,6 +1828,26 @@ check('干员搜索：空关键词不出候选',
 check('干员搜索：候选数量有上限',
   searchOperators(Array.from({ length: 50 }, () => '银灰'), 'yh', { limit: 5 }).length, 5);
 
+/* 英文名 / 日文名：别名来自 operators.json 的 enName / jpName（由调用方经 aliasesOf 提供）。
+   匹配时与中文名一样做归一化 —— 大小写、空格、撇号 / 变音符号都不影响。 */
+const opsByScName = Object.fromEntries(Object.values(read('operators.json')).map((o) => [o.scName, o]));
+const aliasesOf = (n) => {
+  const op = opsByScName[n];
+  return op ? [op.enName, op.jpName] : [];
+};
+check('干员搜索：英文名 / 日文名 都能命中',
+  matchOperator('银灰', 'silverash', aliasesOf('银灰'))
+  && matchOperator('银灰', 'silver ash', aliasesOf('银灰'))
+  && matchOperator('银灰', 'シルバーアッシュ', aliasesOf('银灰'))
+  && !matchOperator('银灰', 'exusiai', aliasesOf('银灰')), true);
+check('干员搜索：英文名里的标点 / 变音符号不影响匹配',
+  matchOperator("Ch'en", 'chen', aliasesOf("Ch'en"))
+  && matchOperator('Pozëmka', 'pozemka', aliasesOf('Pozëmka')), true);
+const ALIAS_POOL = ['银灰', '艾雅法拉', '能天使'];
+check('干员搜索：按英文名 / 日文名也能把干员排到候选第一位',
+  searchOperators(ALIAS_POOL, 'exusiai', { aliasesOf })[0] === '能天使'
+  && searchOperators(ALIAS_POOL, 'エイヤ', { aliasesOf })[0] === '艾雅法拉', true);
+
 /* ---------------- 数据不变量：进店标记只出现在「常驻标准 / 常驻中坚」上 ----------------
    UP 历史里「进店绿点」与「中坚甄选菱形」画在**同一个位置**（左上角），依据就是两者互斥
    —— `clafes` 池永远不带进店标记。哪天上游给中坚甄选也加上进店位，两个标记就会叠在一起；
