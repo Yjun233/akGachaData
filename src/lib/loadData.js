@@ -19,11 +19,15 @@
  *                              —— 来自官方解包数据，单独一个文件，加载后合并进上面那份
  *   banners_oth_<server>.json  其他寻访（联动 / 跨年欢庆，**可选**）
  *                              —— 同样来自官方解包数据，**不填干员**，加载后合并
+ *   banners_custom_<server>.json  **网站自定义卡池**（**可选**；资源仓库每天 22:53 从金山表格同步）
+ *                              —— 单独的「中间优先级」一层，见下面的说明
  *   metadata.cla              中坚系列的元信息（按服 `{ generatedAt, count }`），左栏展示用
  *   metadata.oth              其他寻访的元信息（同样按服），用于缓存版本号
+ *   metadata.custom           网站自定义卡池的元信息（同样按服），用于缓存版本号
  *
  * 另外还读**浏览器本地自设**的自定义卡池（`lib/customBanners.js`，不是 JSON 文件）——
- * 与 **已公布的全量卡池**去重后按服拆好交给 store；「进不进统计/图表」由 store 的全局开关决定。
+ * 与 **正式数据 + 网站自定义卡池**去重后按服拆好交给 store；「进不进统计/图表」由 store 的
+ * 全局开关决定。⭐ 优先级：**正式数据 > 网站自定义卡池 > 本地自定义卡池**（用户 2026-12-17 定）。
  * 口径见 `akGachaDocs/site/自定义卡池功能预研.md`。
  *
  * 卡池文件按服务器拆开：metadata.servers 里 available:true 的服务器才会被加载，
@@ -32,7 +36,7 @@
  */
 import { dataUrl, setAvatarShas, setDataVersion } from './resource.js';
 import { BANNER_CATEGORIES } from './constants.js';
-import { dedupe, loadEntries, saveEntries } from './customBanners.js';
+import { coveredBy, dedupe, loadEntries, saveEntries } from './customBanners.js';
 
 /**
  * 取一个数据文件。
@@ -74,19 +78,21 @@ function unwrap(json, key) {
 /**
  * 数据版本号 —— 把 metadata 里**所有**会随数据变化的日期拼起来（去掉 `-` 好认一点）。
  *
- * ⚠️ **九个都得带上**，不能只取 `generatedAt`（国服）：那样「只有国际服更新」时版本号不变，
+ * ⚠️ **十二个都得带上**，不能只取 `generatedAt`（国服）：那样「只有国际服更新」时版本号不变，
  *    国际服用户的 `banners_en.json` 就仍然是浏览器里的旧那份 —— 正是要治的病。
- *    中坚 / 其他寻访各三个日期同理（它们是单独文件、单独一条管线）。
- * 九个全空（新仓库 / 脏数据）时返回空串 → `dataUrl` 不加 `?v=`，退化成以前的行为。
+ *    中坚 / 其他寻访 / 网站自定义卡池各三个日期同理（都是单独文件、单独一条管线）。
+ * 十二个全空（新仓库 / 脏数据）时返回空串 → `dataUrl` 不加 `?v=`，退化成以前的行为。
  */
 function versionOf(meta) {
   const strip = (s) => String(s || '').replace(/-/g, '');
   const cla = meta?.cla || {};
   const oth = meta?.oth || {};
+  const cust = meta?.custom || {};
   return [
     meta?.generatedAt, meta?.enGeneratedAt, meta?.tcGeneratedAt,
     cla.sc?.generatedAt, cla.en?.generatedAt, cla.tc?.generatedAt,
     oth.sc?.generatedAt, oth.en?.generatedAt, oth.tc?.generatedAt,
+    cust.sc?.generatedAt, cust.en?.generatedAt, cust.tc?.generatedAt,
   ].map(strip).filter(Boolean).join('.');
 }
 
@@ -148,6 +154,10 @@ export async function loadSiteData() {
   /** 中坚 / 其他寻访文件自带的元信息（仅作 `metadata.cla` / `metadata.oth` 的兜底，见下） */
   const claFromFile = {};
   const othFromFile = {};
+  /** 网站自定义卡池：`{ sc|en|tc: banner[] }`（原始，稍后对正式数据去重） */
+  const siteCustomByServer = {};
+  /** 网站自定义卡池文件自带的元信息（`metadata.custom` 的兜底，同上） */
+  const siteCustomFromFile = {};
 
   for (const s of declared) {
     if (!s.available) {
@@ -183,6 +193,18 @@ export async function loadSiteData() {
       count: othBanners ? Object.keys(othBanners).length : null,
     };
     bannersByServer[s.id] = banners;
+    /* ⭐ **网站自定义卡池**（2026-12-17 加）：`banners_custom_<srv>.json`，由资源仓库每天
+       22:53 的工作流从金山表格读入。它是**中间优先级**：
+       **正式数据 > 网站自定义卡池 > 本地自定义卡池**（用户 2026-12-17 定）。
+       ⚠️ 与中坚 / 其他寻访一样**可选**：线上还没产出这个文件时不能整站失败。
+       ⚠️ 文件里的条目自带 `custom: true`，但这里再兜一次（手工写的 JSON 可能漏了）。 */
+    const rawSiteCustom = await getJSONOptional(`banners_custom_${s.id}.json`);
+    const siteCustomMap = unwrap(rawSiteCustom, 'banners') || {};
+    siteCustomByServer[s.id] = toBannerList(siteCustomMap).map((b) => ({ ...b, custom: true }));
+    siteCustomFromFile[s.id] = {
+      generatedAt: rawSiteCustom?.generatedAt ?? null,
+      count: Object.keys(siteCustomMap).length,
+    };
     /* extras 也**按服**读（`skins_en.json` / `memoirs_tc.json` …），三份都可选。 */
     const [rawSkins, rawMemoirs, rawModules] = await Promise.all([
       getJSONOptional(`skins_${s.id}.json`),
@@ -211,21 +233,30 @@ export async function loadSiteData() {
   for (const [id, v] of Object.entries(othFromFile)) {
     if (!oth[id]?.generatedAt) oth[id] = v;
   }
+  /* 网站自定义卡池的元信息同理（缓存版本号；`metadata.custom` 由资源仓库脚本维护）。 */
+  const custom = { ...(meta.custom || {}) };
+  for (const [id, v] of Object.entries(siteCustomFromFile)) {
+    if (!custom[id]?.generatedAt) custom[id] = v;
+  }
 
-  /* ---- 自定义卡池（浏览器本地自设，**可选**）----
+  /* ---- 自定义卡池（**两级来源**，都可选）----
+     ⭐ 优先级（用户 2026-12-17 定）：**正式数据 > 网站自定义卡池 > 本地自定义卡池**
+        · 正式数据 = `banners_<srv>` + `banners_cla_<srv>` + `banners_oth_<srv>`（已在上面的循环里合并）；
+        · 网站自定义 = `banners_custom_<srv>.json`（资源仓库每天 22:53 从金山表格同步）；
+        · 本地自定义 = 浏览器 localStorage（`customBanners.js`）。
      ⚠️ 去重必须在**中坚合并之后**：中坚 2026-10-06 起在单独文件里，而本功能的白名单里
         恰好有 `classic` / `clafes` 两类 —— 只比主表的话，自设的中坚池**永远撞不上**
         已公布的中坚池，去重会静默失效（见预研 §3.2）。
-     ⚠️ 撞上就**丢自定义**（优先级 `wiki > 自定义`）。
-
-     ⚠️⚠️ **加载时会把撞车的自设从存储里真正删掉**（用户 2026-10-06 定：希望自动删除）——
-        因为「撞上」意味着这个池子已经被**正式公布**，自设已经没有存在意义，留着只会堆在
-        「已忽略」里当垃圾。删掉的记进 `customAutoRemoved`，弹窗里会提示一声。
+     ⚠️ **网站自定义也要先对正式数据去重**：正式数据已经公布的池子，即使网站 JSON 里还留着
+        （prune 尚未跑 / 手工改过），也不显示 —— 优先级不能让正式数据看起来「没覆盖」。
+     ⚠️⚠️ **加载时会把撞车的本地自设从存储里真正删掉**（用户 2026-10-06 定：希望自动删除）——
+        因为「撞上」意味着这个池子已经被**正式数据或网站自定义**覆盖，自设已经没有存在意义，
+        留着只会堆在「已忽略」里当垃圾。删掉的记进 `customAutoRemoved`，弹窗里会提示一声。
         ⚠️ **只在加载时删**（= 新数据刚到），**不在用户刚添加时删** —— 用户点保存后
         得先看见「已忽略，撞了哪个池」，立刻静默删掉会让人以为没保存成功（见 store 的
         `_syncCustom`，那里只算不删）。
-     ⚠️ 自设**不并进 `bannersByServer`** —— 「进不进统计 / 图表」由 store 的全局开关决定，
-        这里只按服整理好交给 store 去拼。 */
+     ⚠️ 自设 / 网站自定义**都不并进 `bannersByServer`** —— 「进不进统计 / 图表」由 store 的
+        全局开关决定，这里只按服整理好交给 store 去拼。 */
   /* ⚠️ 传 `charIdOf`：本地存储里的 v1 / v2 老数据要按名字补 `charId` 才能迁到 v3
      （`loadEntries` 会**自动迁移并写回**，见 `customBanners.js`）。 */
   const charIdOf = (name) => operators[name]?.charId ?? null;
@@ -240,9 +271,15 @@ export async function loadSiteData() {
   const customAutoRemoved = [];
   const covered = new Set();
   for (const s of available) {
+    const official = toBannerList(bannersByServer[s.id]);
+    /* 网站自定义对正式数据去重（撞上的不展示；正常也会被 update-data 的 prune 删掉） */
+    const siteCustom = (siteCustomByServer[s.id] || []).filter((b) => !coveredBy(b, official));
+    siteCustomByServer[s.id] = siteCustom;
+
     const mine = stored.filter((e) => e.server === s.id);
-    const { kept, dropped } = dedupe(mine, toBannerList(bannersByServer[s.id]), charIdOf);
-    customByServer[s.id] = kept.map((x) => x.banner);
+    /* 本地自设的比对对象 = **正式数据 + 网站自定义**（优先级都比本地高） */
+    const { kept, dropped } = dedupe(mine, [...official, ...siteCustom], charIdOf);
+    customByServer[s.id] = [...siteCustom, ...kept.map((x) => x.banner)];
     customActiveUids[s.id] = kept.map((x) => x.entry.uid);
     for (const d of dropped) {
       covered.add(d.entry.uid);
@@ -253,12 +290,13 @@ export async function loadSiteData() {
   if (customEntries.length !== stored.length) {
     saveEntries(customEntries);
     console.info(
-      `[data] 已自动删除 ${stored.length - customEntries.length} 条自设卡池（对应卡池已被正式公布）`
+      `[data] 已自动删除 ${stored.length - customEntries.length} 条自设卡池`
+      + '（对应卡池已被正式数据 / 网站自定义卡池覆盖）'
     );
   }
 
   return {
-    meta: { ...meta, servers, defaultServer, cla, oth },
+    meta: { ...meta, servers, defaultServer, cla, oth, custom },
     operators,
     categories: BANNER_CATEGORIES,
     bannersByServer,
@@ -266,6 +304,8 @@ export async function loadSiteData() {
     customEntries,
     customByServer,
     customActiveUids,
+    /* 网站自定义卡池（已对正式数据去重）—— store 的 `_syncCustom` 拿它当「优先级高于本地」的比对对象 */
+    siteCustomByServer,
     customAutoRemoved,
   };
 }

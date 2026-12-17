@@ -32,7 +32,7 @@ import { BANNER_CATEGORIES, TYPE_LABEL } from '../src/lib/constants.js';
 import {
   CUSTOM_TABLE_HEAD, CUSTOM_TYPES, DURATION_DAYS, NEAR_DAYS, NAME_PREFIX, RERUN_KINDS,
   SERIAL_TYPES, STORE_VERSION,
-  autoStartDate, buildName, computeCanRerun, customTableRows, dedupe, distributeOps, endDateOf,
+  autoStartDate, buildName, computeCanRerun, coveredBy, customTableRows, dedupe, distributeOps, endDateOf,
   entryToBanner,
   formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial, serialName, serialOf,
   loadEntries, migrateV1Entry, migrateV2Entry, midTag, opNames, parseImport, serialize,
@@ -67,6 +67,14 @@ const claCountOf = (srv) => {
 const othCountOf = (srv) => {
   try {
     return Object.keys(read(`banners_oth_${srv}.json`).banners || {}).length;
+  } catch {
+    return 0;
+  }
+};
+/** 「网站自定义卡池」条数（`banners_custom_<server>.json`，**可选**文件） */
+const customCountOf = (srv) => {
+  try {
+    return Object.keys(read(`banners_custom_${srv}.json`).banners || {}).length;
   } catch {
     return 0;
   }
@@ -851,6 +859,13 @@ check('自定义卡池：六星一致 + 开始日差 15 天 → 判为同一场�
 check('自定义卡池：差 16 天 → 不算同一场', dedupe(cbSingle, existAt('2026-10-24')).kept.length, 1);
 check('自定义卡池：六星不一致 → 不算同一场',
   dedupe(cbSingle, existAt('2026-10-09', '别的干员')).kept.length, 1);
+/* 2026-12-17：网站自定义卡池（banners_custom_<srv>.json）与本地自设共用 `coveredBy` ——
+   脚本侧的 prune、站点侧的两级去重必须同一口径，否则会出现「脚本删了、站点还显示」的漂移。 */
+check('网站自定义卡池：coveredBy 与 dedupe 同一口径（六星集合 + 15 天）',
+  Boolean(coveredBy({ startDate: '2026-10-08', upOperators: [{ scCharName: '怒潮凛冬', rarity: 6 }] },
+    existAt('2026-10-23'))), true);
+check('网站自定义卡池：六星集合为空 → 不判覆盖（其他寻访不填干员，不能误删）',
+  coveredBy({ startDate: '2026-10-08', upOperators: [] }, existAt('2026-10-08')), null);
 
 /* ---- 导出 / 导入 / 容错 ---- */
 check('自定义卡池：导出的是 v3（version = 3）', JSON.parse(serialize(cbSingle)).version, 3);
@@ -928,6 +943,10 @@ for (const srv of ['sc', 'en', 'tc']) {
   if (cla) check(`metadata.cla.${srv}.count = banners_cla_${srv}.json 条数`, cla.count, claCountOf(srv));
   const oth = meta.oth?.[srv];
   if (oth) check(`metadata.oth.${srv}.count = banners_oth_${srv}.json 条数`, oth.count, othCountOf(srv));
+  const cust = meta.custom?.[srv];
+  if (cust) {
+    check(`metadata.custom.${srv}.count = banners_custom_${srv}.json 条数`, cust.count, customCountOf(srv));
+  }
 }
 
 /* ---------------- 卡池的三个名字字段（name / scName / enName） ----------------

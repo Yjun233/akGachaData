@@ -9,6 +9,8 @@
  *   2. **写入前校验**：类型白名单 / 日期 / **进店数量硬校验** + 六星五星数量**只提醒**；
  *   3. **名字生成**（空名才生成）与 `自定义_` 前缀、id 合成；
  *   4. **与已有卡池去重**（同一场就不重复显示）。
+ *      ⭐ 2026-12-17 起「已有卡池」包含**网站自定义卡池**（`banners_custom_<srv>.json`）：
+ *      优先级 **正式数据 > 网站自定义卡池 > 本地自定义卡池**（判据见 `coveredBy()`）。
  *
  * ⭐⭐ **2026-10-19 存储结构升到 v3：每条自设 = 一个「与数据库同构」的卡池对象**
  *    （用户要求「把自定义卡池里每个卡池的 json 的字段改成和数据库里每个卡池的 json 差不多一致」）：
@@ -710,13 +712,39 @@ export function validate(entry, lookup = () => undefined) {
 const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
 /**
- * 与**已有卡池**去重（判据 = 用户 2026-10-04 定的两条，**同时成立**才算同一场）：
+ * 一个卡池有没有被 `existing` 里的某一期**覆盖**（= 判为「同一场」）。
+ *
+ * 判据（用户 2026-10-04 定，两级来源共用）：
  *   1. **六星名字集合相等**（Set 相等、顺序无关；**名字不参与比对**）
  *   2. **开始日相差 ≤ `NEAR_DAYS` 天**
  *
+ * ⚠️ 六星集合为空时**一律不算覆盖** —— 其他寻访（`banners_oth_*`）不填干员，
+ *    不挡住这条会把没有六星的自设误判成「撞上任何池子」。
+ * ⭐ 2026-12-17 起**网站自定义卡池**也用这条规则（`loadData` 里两级去重），
+ *    所以抽成导出函数，保证「脚本侧 prune / 站点侧去重 / 本地自设」三处口径一致。
+ *
+ * @param {object} banner  要判定的卡池（`upOperators` + `startDate` 就够）
+ * @param {Array<object>} existing 用来比的卡池数组
+ * @returns {object|null} 命中的那一条；没撞上给 null
+ */
+export function coveredBy(banner, existing) {
+  const sixSet = new Set(namesOf(sixOf(banner)));
+  if (!sixSet.size) return null;
+  return (existing || []).find((b) => {
+    const gap = diffDays(banner.startDate, b.startDate);
+    if (Math.abs(gap) > NEAR_DAYS) return false;
+    const bSix = new Set((b.upOperators || []).filter((o) => o.rarity === 6).map((o) => o.scCharName));
+    return sameSet(sixSet, bSix);
+  }) || null;
+}
+
+/**
+ * 与**已有卡池**去重（判据见 `coveredBy()`，**同时成立**才算同一场）。
+ *
  * ⚠️ `existing` 必须是**全量**（主表 + 中坚合并后的），否则自设的中坚池永远撞不上
  *   已公布的中坚池 —— 中坚 2026-10-06 起在单独文件里，见预研 §3.2。
- * ⚠️ 优先级 `wiki > 自定义`：撞上就**丢自定义**。
+ * ⭐ 2026-12-17 起 `existing` 还应包含**网站自定义卡池**（`banners_custom_<srv>.json`）：
+ *   优先级 **正式数据 > 网站自定义 > 本地自定义**，撞上谁就丢本地。
  *
  * @returns {{kept:Array<{entry:object,banner:object}>, dropped:Array<{entry:object,banner:object,hit:object,gap:number}>}}
  */
@@ -725,13 +753,7 @@ export function dedupe(entries, existing, charIdOf = () => null) {
   const dropped = [];
   for (const entry of entries) {
     const banner = entryToBanner(entry, charIdOf);
-    const sixSet = new Set(namesOf(sixOf(banner)));
-    const hit = (existing || []).find((b) => {
-      const gap = diffDays(banner.startDate, b.startDate);
-      if (Math.abs(gap) > NEAR_DAYS) return false;
-      const bSix = new Set((b.upOperators || []).filter((o) => o.rarity === 6).map((o) => o.scCharName));
-      return sameSet(sixSet, bSix);
-    });
+    const hit = coveredBy(banner, existing);
     if (hit) {
       dropped.push({ entry, banner, hit, gap: Math.abs(diffDays(banner.startDate, hit.startDate)) });
     } else {

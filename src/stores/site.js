@@ -91,16 +91,19 @@ export const useSiteStore = defineStore('site', {
     /* type → 大类：来自 constants.js（不再由 JSON 数据文件提供） */
     categories: BANNER_CATEGORIES,
     bannersByServer: {},
-    /* ---- 自定义卡池（浏览器本地自设）----
-       `customEntries` = v3 条目（**与卡池数据同构**：`upOperators` + `endDate` +
+    /* ---- 自定义卡池（浏览器本地自设 + 网站级）----
+       `customEntries` = 本地自设的 v3 条目（**与卡池数据同构**：`upOperators` + `endDate` +
        `rerunKind`/`canRerun`，三服混在一起、每条自带 server）；
-       `customByServer` / `customActiveUids` = 与已公布卡池**去重后**的结果（在 loadData 里算好）；
+       `customByServer` / `customActiveUids` = 与正式数据 + 网站自定义**去重后**的结果（在 loadData 里算好）；
+       `siteCustomByServer` = **网站自定义卡池**（`banners_custom_<srv>.json`，已对正式数据去重）；
        `customDropped` = 「撞了但还没清理」的（= 用户**本次会话刚添加**的那种，见 `_syncCustom`）；
        `customAutoRemoved` = **加载时已被自动删除**的（撞上的自设在加载时就从存储里删掉了）。
+       ⭐ 优先级：**正式数据 > 网站自定义卡池 > 本地自定义卡池**（用户 2026-12-17 定）。
        ⚠️ **绝不并进 `bannersByServer`** —— 那样就分不出「哪些是自设」了。 */
     customEntries: [],
     customByServer: {},
     customActiveUids: {},
+    siteCustomByServer: {},
     customDropped: [],
     customAutoRemoved: [],
 
@@ -584,6 +587,7 @@ export const useSiteStore = defineStore('site', {
         this.customEntries = data.customEntries || [];
         this.customByServer = data.customByServer || {};
         this.customActiveUids = data.customActiveUids || {};
+        this.siteCustomByServer = data.siteCustomByServer || {};
         this.customDropped = [];
         this.customAutoRemoved = data.customAutoRemoved || [];
         this.server = data.meta.defaultServer;
@@ -605,14 +609,16 @@ export const useSiteStore = defineStore('site', {
       }
     },
 
-    /* ---------------- 自定义卡池（浏览器本地自设） ----------------
-       口径见 akGachaDocs/site/自定义卡池功能预研.md。四条约定：
+    /* ---------------- 自定义卡池（本地自设 + 网站级） ----------------
+       口径见 akGachaDocs/site/自定义卡池功能预研.md。五条约定：
        · 存的是 **v3 条目**（与 `banners_<server>.json` 的卡池对象同构，只多 `server` / `uid`），
          由 lib/customBanners.js 负责读写与容错（v1 / v2 老数据自动迁移）；
-       · **去重**（撞上已公布的就丢自设）在 loadData / _syncCustom 里统一做；
+       · **去重**（优先级：正式数据 > 网站自定义 > 本地自设）在 loadData / _syncCustom 里统一做；
        · 增删改一律「先校验、再写盘、再重算」，校验不过**不写盘**；
        · `customInStats`（是否计入统计与图表）是**界面状态**，不持久化 ——
-         与全站其它界面状态一样，刷新即回默认（默认开，2026-11-30 用户定）。
+         与全站其它界面状态一样，刷新即回默认（默认开，2026-11-30 用户定）；
+       · 网站自定义（`siteCustomByServer`）**只读**，本文件不提供增删改 —— 它的来源是
+         资源仓库的 `banners_custom_<srv>.json`（金山表格 → 每天 22:53 的工作流）。
        ⚠️ **自动删除只发生在 `loadData`（页面加载）里**：那里撞上的自设会被真的从存储删掉
           （用户 2026-10-06 定）。本文件里的 `_syncCustom` **只算不删** —— 用户刚添加就撞车时
           得先看见「已忽略，撞了哪个池」，立刻静默删掉会让人以为没保存成功。 */
@@ -625,9 +631,14 @@ export const useSiteStore = defineStore('site', {
       const dropped = [];
       for (const s of this.availableServers) {
         const mine = entries.filter((e) => e.server === s.id);
-        const { kept, dropped: gone } = dedupe(
-          mine, toBannerList(this.bannersByServer[s.id] || {}), this.charIdOf,
-        );
+        /* ⭐ 优先级：正式数据 > 网站自定义 > 本地自设 —— 比对对象要**两层都带上**，
+           否则刚添加的本地自设撞上网站自定义时会先显示成「已生效」，刷新后又被删。
+           ⚠️ 网站自定义本身已在 loadData 里对正式数据去过重，这里不用再分层。 */
+        const existing = [
+          ...toBannerList(this.bannersByServer[s.id] || {}),
+          ...(this.siteCustomByServer[s.id] || []),
+        ];
+        const { kept, dropped: gone } = dedupe(mine, existing, this.charIdOf);
         byServer[s.id] = kept.map((x) => x.banner);
         active[s.id] = kept.map((x) => x.entry.uid);
         for (const d of gone) dropped.push({ ...d, server: s.id });

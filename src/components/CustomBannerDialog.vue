@@ -39,7 +39,13 @@ const today = localToday();
    数据源 = **已公布卡池 + 已生效自设**：
    · 必须含自设 —— 用户要求「连续加两个相同类型时，在已自定义的基础上再往后加」；
    · 只用 `myActiveEntries`（去重后活下来的）—— 被吃掉的不生效，算进去会让序号白跳一期。 */
-const chain = computed(() => [...site.publishedBanners, ...site.myActiveEntries]);
+const chain = computed(() => [
+  ...site.publishedBanners,
+  /* 网站自定义卡池也要参与「序号 / 开始日接上一期」—— 它的优先级比本地自设高，
+     不带上它的话，新建本地自设会拿到一个已被网站卡池占用的序号（2026-12-17）。 */
+  ...(site.siteCustomByServer[site.server] || []),
+  ...site.myActiveEntries,
+]);
 
 const blank = (type = 'double') => ({
   /* 带序号的五类：名字由系统生成；其余（只剩单六寻访）留空 → 用户自己起名 */
@@ -73,10 +79,13 @@ const serverLabel = computed(() => site.serverMeta.label || site.server);
    ⚠️ 跨服那几行**只能删、不能编辑** —— 表单绑定的是当前服，跨服编辑会把条目串到别的服去。
    （`removeCustom(uid)` 按 uid 全局删，三服通用。） */
 const myList = computed(() => site.allActiveEntries);
+/** 网站自定义卡池（三服合计；**只读**，只用来在「已生效」上方提示一句，免得用户以为它们丢了） */
+const siteCustomCount = computed(() =>
+  Object.values(site.siteCustomByServer || {}).reduce((n, list) => n + (list?.length || 0), 0));
 /** 服务器 id → 标签（国服 / 国际服 / 繁中服），取不到就退回 id */
 const serverNameOf = (id) => site.servers.find((x) => x.id === id)?.label || id;
 const dropped = computed(() => site.myDroppedCustom);
-/** 加载时**已被自动删除**的自设（撞上已公布的池 → 从存储删掉了，这里只作告知） */
+/** 加载时**已被自动删除**的自设（撞上正式数据 / 网站自定义 → 从存储删掉了，这里只作告知） */
 const autoRemoved = computed(() => site.myAutoRemovedCustom);
 
 /** 实时校验（与「保存」用的是同一套规则）。
@@ -386,7 +395,12 @@ async function copyTable() {
       </div>
 
       <div class="cbd-subhd">已生效（全部服务器 {{ myList.length }} 个）</div>
-      <p v-if="!myList.length" class="cbd-hint">还没有添加过。</p>
+      <!-- 网站自定义卡池是**只读**的一层（来自资源仓库 banners_custom_<srv>.json）：
+           它不在这里管理，但用户得知道「站点上那些自定义池为什么不在这个列表里」 -->
+      <p v-if="siteCustomCount" class="cbd-hint">
+        另有 {{ siteCustomCount }} 个<b>网站自定义卡池</b>（来自金山表格，只读 —— 不在这里编辑/删除）
+      </p>
+      <p v-if="!myList.length" class="cbd-hint">还没有添加过本地自设。</p>
       <ul v-else class="cbd-list">
         <li v-for="e in myList" :key="`${e.server}:${e.uid}`"
           :class="{ editing: e.uid === editingUid, other: e.server !== site.server }">
@@ -401,7 +415,7 @@ async function copyTable() {
       </ul>
 
       <div v-if="dropped.length" class="cbd-dropped">
-        <div class="cbd-subhd">已忽略（与已公布卡池重复，不会生效 —— 下次打开页面会自动删除）</div>
+        <div class="cbd-subhd">已忽略（与正式数据 / 网站自定义卡池重复，不会生效 —— 下次打开页面会自动删除）</div>
         <div v-for="d in dropped" :key="d.entry.uid" class="row">
           <span>{{ d.entry.startDate }} {{ d.entry.scName || '(自动命名)' }}
             —— 与「{{ d.hit.scName }}」重复（开始日相差 {{ d.gap }} 天）</span>
@@ -411,7 +425,7 @@ async function copyTable() {
 
       <!-- 加载时**已经**被自动删掉的那些：说一声「为什么不见了」，否则用户会以为自设丢了 -->
       <div v-if="autoRemoved.length" class="cbd-dropped cbd-auto-removed">
-        <div class="cbd-subhd">已自动删除（{{ autoRemoved.length }} 条 · 对应卡池已被正式公布）</div>
+        <div class="cbd-subhd">已自动删除（{{ autoRemoved.length }} 条 · 对应卡池已被正式数据 / 网站自定义卡池覆盖）</div>
         <div v-for="d in autoRemoved" :key="d.entry.uid" class="row">
           <span>{{ d.entry.startDate }} {{ d.entry.scName || '(自动命名)' }}
             —— 与「{{ d.hit.scName }}」重复（开始日相差 {{ d.gap }} 天）</span>

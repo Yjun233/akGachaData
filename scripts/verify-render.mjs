@@ -3028,7 +3028,12 @@ try {
       const lib = await vite.ssrLoadModule('/src/lib/customBanners.js');
       /* 用**同一份 store 数据**算期望值（含 SSR 夹具里那条 2099 的自设 double）——
          不写死「197 / 2026-11-05」那种会随数据变的数字。 */
-      const pool = [...store.publishedBanners, ...store.myActiveEntries];
+      const pool = [
+        ...store.publishedBanners,
+        /* 网站自定义卡池也参与序号 / 开始日接续（2026-12-17 起） */
+        ...(store.siteCustomByServer[store.server] || []),
+        ...store.myActiveEntries,
+      ];
       const expName = lib.NAME_PREFIX + lib.serialName('double', lib.nextSerial('double', pool));
       const expDate = lib.autoStartDate('double', pool);
       check('自定义卡池弹窗：名字按「库里该类型最新一期 + 1」生成（形如 自定义_常驻标准寻访197）',
@@ -3041,8 +3046,11 @@ try {
         && /class="cbd-fixed"[^>]*>\{\{ fullName \}\}/.test(dlgSrc)
         && /const fullName = computed\(\(\) => NAME_PREFIX \+ stripPrefix\(form\.scName\)\)/.test(dlgSrc)
         && !/form\.scName\) \}\}<\/span>\s*<input/.test(dlgSrc), true);
-      check('自定义卡池弹窗：自动算名字 / 日期的数据源 = 已公布卡池 + **已生效**自设（连续加两个同类型要接着走）',
-        /const chain = computed\(\(\) => \[\.\.\.site\.publishedBanners, \.\.\.site\.myActiveEntries\]\)/.test(dlgSrc)
+      check('自定义卡池弹窗：自动算名字 / 日期的数据源 = 已公布 + 网站自定义 + **已生效**自设（连续加要接着走）',
+        /const chain = computed\(\(\) => \[/.test(dlgSrc)
+        && /\.\.\.site\.publishedBanners,/.test(dlgSrc)
+        && /\.\.\.\(site\.siteCustomByServer\[site\.server\] \|\| \[\]\),/.test(dlgSrc)
+        && /\.\.\.site\.myActiveEntries,/.test(dlgSrc)
         && /scName: hasSerial\(type\) \? serialName\(type, nextSerial\(type, chain\.value\)\) : ''/.test(dlgSrc)
         && /startDate: \(hasAutoStart\(type\) \? autoStartDate\(type, chain\.value\) : null\) \|\| today/.test(dlgSrc),
         true);
@@ -3532,6 +3540,41 @@ try {
       JSON.parse(fake.getItem(KEY)).banners.length === 1, true);
     check('自设卡池：返回时不再带 `customDropped`（加载时该删的都删了，那段只留给「刚添加就撞」）',
       data.customDropped === undefined, true);
+
+    /* ---- 网站自定义卡池（2026-12-17）：优先级 正式数据 > 网站自定义 > 本地自设 ----
+       这里用 `siteCustom` 盖住上面那条「没被覆盖」的 `alive`（六星 / 开始日都一样），
+       于是本地那条也该被自动删掉，并且网站卡池要出现在 `customByServer` 里。 */
+    const siteCustom = {
+      scName: '自定义_测试网站卡池', enName: null, type: 'double',
+      startDate: '2099-05-01', endDate: '2099-05-15',
+      upOperators: [
+        { scCharName: '玛恩纳', charId: 'char_m', rarity: 6, isLimited: false, isShop: true },
+        { scCharName: '德克萨斯', charId: 'char_d', rarity: 5, isLimited: false, isShop: true },
+      ],
+      custom: true,
+    };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      if (/banners_custom_sc\.json/.test(String(url))) {
+        return {
+          ok: true, status: 200,
+          json: async () => ({ generatedAt: '2026-12-17', banners: { '20990501_double_custom_0001': siteCustom } }),
+        };
+      }
+      return realFetch(url, opts);
+    };
+    fake.setItem(KEY, JSON.stringify({ version: 1, banners: [covered, alive] }));
+    globalThis.localStorage = fake;
+    const withSite = await loadSiteData();
+    globalThis.fetch = realFetch;
+    globalThis.localStorage = prevLS;
+
+    check('网站自定义卡池：正式数据没覆盖的会进入 customByServer（并带 custom: true）',
+      withSite.customByServer.sc.length === 1 && withSite.customByServer.sc[0].custom === true
+        && withSite.customByServer.sc[0].scName === '自定义_测试网站卡池', true);
+    check('网站自定义卡池：与本地自设撞车时**丢本地**（优先级更高），并从存储删掉',
+      withSite.customAutoRemoved.some((d) => d.entry.uid === 902)
+        && withSite.customEntries.length === 0 && JSON.parse(fake.getItem(KEY)).banners.length === 0, true);
   }
 } finally {
   await vite.close();
