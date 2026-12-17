@@ -3155,6 +3155,14 @@ try {
       count(html, /class="cbd-json/g) === 0
       && count(html, /type="file"/g) === 0
       && html.includes('编辑 JSON…'), true);
+    /* 「复制为表格」2026-12-17 加：在「编辑 JSON…」**右边**，把三服已生效的自设复制成 TSV。
+       数据口径在 lib 的 `customTableRows()`（verify-data 里逐列断言），这里只钉按钮位置与接线。 */
+    check('自定义卡池弹窗：「编辑 JSON…」右边有「复制为表格」（TSV，粘进金山文档）',
+      /编辑 JSON…<\/button>[\s\S]{0,260}复制为表格/.test(html), true);
+    check('自定义卡池弹窗：复制为表格走 lib 的 customTableRows + toTSV + copyText',
+      /copyText\(toTSV\(customTableRows\(myList\.value/.test(
+        fs.readFileSync(path.join(ROOT, 'src/components/CustomBannerDialog.vue'), 'utf8'),
+      ), true);
     check('自定义卡池弹窗：没开子窗时不渲染它（`showJson` 默认 false）',
       !/cbd-mask-top/.test(html), true);
 

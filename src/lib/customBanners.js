@@ -775,6 +775,60 @@ export function summarizeCustom(entries, serverLabels = { sc: '国服', en: '国
   });
 }
 
+/**
+ * 「复制为表格」的表头 —— **列序就是粘进表格后的列序**，后续 GitHub Action 按位置读。
+ *
+ * 覆盖入库需要的字段：服务器 / 类型 / 名称 / 序号 / 起止时间 / 开启类型 / 三条干员名单。
+ * `upOperators` 里剩下的 `charId` / `rarity` / `isLimited` 由 Action 用干员名查干员表补，
+ * `isShop` 看「进店干员」这一列 —— 所以表里不用重复存这几列。
+ */
+export const CUSTOM_TABLE_HEAD = Object.freeze([
+  '服务器', '服务器ID', '类型ID', '类型名', '卡池名称', '卡池序号',
+  '开始时间', '结束时间', '卡池开启类型', '六星干员', '五星干员', '进店干员',
+]);
+
+/**
+ * 表格软件会自作主张的单元格 → 前面加一个 `'` 强制按**文本**粘。
+ * ① `YYYY-MM-DD` 会被认成日期（金山 / Excel 都这样）；
+ * ② 纯数字（如补零的序号 `0196`）会被认成数值，前导零 / 长整数就此丢位。
+ * ⚠️ 后续读表的脚本要**先剥掉每格开头的 `'`**（表格里它通常不显示，但剪贴板原文里有）。
+ */
+const textGuard = (v) => {
+  const s = String(v ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}$|^\d+$/.test(s) ? `'${s}` : s;
+};
+
+/**
+ * 自设条目 → 「复制为表格」的二维数组（第一行是表头）。
+ *
+ * 只传**已生效**的条目（`site.allActiveEntries`）—— 被去重吃掉的与已公布卡池重复，
+ * 入到库里只会撞车。行序跟传进来的顺序（三服按 `metadata.servers` 排）。
+ *
+ * @param {Array<object>} entries v3 条目（含 `server`）
+ * @param {Record<string,string>} [serverLabels] 服务器 id → 显示名（默认三服）
+ * @returns {Array<Array<string>>}
+ */
+export function customTableRows(entries, serverLabels = { sc: '国服', en: '国际服', tc: '繁中服' }) {
+  const rows = (Array.isArray(entries) ? entries : []).map((e) => {
+    const serial = hasSerial(e?.type) ? serialOf(e) : null;
+    return [
+      serverLabels[e?.server] || e?.server || '',
+      e?.server || '',
+      e?.type || '',
+      TYPE_LABEL[e?.type] || e?.type || '',
+      e?.scName || '',
+      serial == null ? '' : String(serial).padStart(4, '0'),
+      e?.startDate || '',
+      e?.endDate || '',
+      e?.rerunKind || '',
+      namesOf(sixOf(e)).join('、'),
+      namesOf(fiveOf(e)).join('、'),
+      namesOf(shopOf(e)).join('、'),
+    ].map(textGuard);
+  });
+  return [CUSTOM_TABLE_HEAD, ...rows];
+}
+
 /** 导出的 JSON 文本（**含 `version` 与 `exportedAt`**，导入时校验） */
 export function serialize(list) {
   const d = new Date();

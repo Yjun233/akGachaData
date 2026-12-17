@@ -30,8 +30,10 @@ import { diffDays, shiftYears, shiftDays, enforceRangeOrder, localToday } from '
 import { extractDate, findDates, installDatePaste } from '../src/lib/datePaste.js';
 import { BANNER_CATEGORIES, TYPE_LABEL } from '../src/lib/constants.js';
 import {
-  CUSTOM_TYPES, DURATION_DAYS, NEAR_DAYS, NAME_PREFIX, RERUN_KINDS, SERIAL_TYPES, STORE_VERSION,
-  autoStartDate, buildName, computeCanRerun, dedupe, distributeOps, endDateOf, entryToBanner,
+  CUSTOM_TABLE_HEAD, CUSTOM_TYPES, DURATION_DAYS, NEAR_DAYS, NAME_PREFIX, RERUN_KINDS,
+  SERIAL_TYPES, STORE_VERSION,
+  autoStartDate, buildName, computeCanRerun, customTableRows, dedupe, distributeOps, endDateOf,
+  entryToBanner,
   formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial, serialName, serialOf,
   loadEntries, migrateV1Entry, migrateV2Entry, midTag, opNames, parseImport, serialize,
   splitList, stripPrefix, summarizeCustom, toEntry, toOpList, validate,
@@ -872,6 +874,42 @@ check('自定义卡池：导入版本不符 → 报错', parseImport('{"version"
 /* ⚠️ SSR（verify-render 走的那条路）里没有 localStorage，必须静默返回空而不是炸 */
 check('自定义卡池：无本地存储时 loadEntries() 返回空数组、不抛',
   Array.isArray(loadEntries()) && loadEntries().length === 0, true);
+
+/* ---- 复制为表格（2026-12-17）----
+   粘进金山文档 → 由资源仓库每天 22:53 的 fetch-daily.yml 读表生成
+   `data/banners_custom_<srv>.json`（网站自定义卡池）。列要覆盖入库字段；
+   日期与补零序号必须带 `'`，否则表格软件会把它们解析成日期 / 数值。 */
+{
+  const tableEnt = {
+    server: 'sc', scName: '自定义_常驻标准寻访197', type: 'double',
+    startDate: '2026-12-17', endDate: '2026-12-31',
+    upOperators: [
+      { scCharName: '甲', charId: 'char_a', rarity: 6, isLimited: false, isShop: false },
+      { scCharName: '乙', charId: 'char_b', rarity: 6, isLimited: false, isShop: true },
+      { scCharName: '丙', charId: 'char_c', rarity: 5, isLimited: false, isShop: true },
+    ],
+  };
+  const tableSingle = {
+    server: 'en', scName: '自定义_戊池', type: 'single',
+    startDate: '2027-01-01', endDate: '2027-01-15', rerunKind: '返场',
+    upOperators: [
+      { scCharName: '丁', charId: 'char_d', rarity: 6, isLimited: false, isShop: false },
+    ],
+  };
+  const rows = customTableRows([tableEnt, tableSingle]);
+  check('复制为表格：表头覆盖入库字段（服务器 / 类型 / 名称 / 序号 / 时间 / 开启类型 / 三条干员）',
+    rows[0].join('|'), CUSTOM_TABLE_HEAD.join('|'));
+  check('复制为表格：一行一个卡池，三服标签与类型名都走现有口径',
+    rows[1].slice(0, 5).join('|'), '国服|sc|double|常驻标准寻访|自定义_常驻标准寻访197');
+  check('复制为表格：序号补零 + 日期都加 `\'`（表格软件不当数值 / 日期）',
+    rows[1].slice(5, 9).join('|'), `'0197|'2026-12-17|'2026-12-31|`);
+  check('复制为表格：三条干员名单用「、」连，进店只列打了 isShop 的人',
+    rows[1].slice(9).join('|'), '甲、乙|丙|乙、丙');
+  check('复制为表格：单六没有序号（留空）、开启类型原样带出',
+    [rows[2][0], rows[2][2], rows[2][5], rows[2][8]].join('|'), '国际服|single||返场');
+  check('复制为表格：非数组也不炸（只回表头）',
+    customTableRows(null).length, 1);
+}
 
 /* ---------------- 弹窗里干员名的「标 / 中」标记 ----------------
    用户 2026-10-06 定：名字前面标一个字，表示该干员**此刻**属标准还是中坚寻访。

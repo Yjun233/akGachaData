@@ -14,10 +14,11 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useSiteStore } from '../stores/site.js';
 import { BANNER_CATEGORIES, TYPE_LABEL } from '../lib/constants.js';
 import {
-  CUSTOM_TYPES, NAME_PREFIX, RERUN_KINDS, autoStartDate, buildName, distributeOps, endDateOf,
-  entryToForm, formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial,
-  serialName, stripPrefix,
+  CUSTOM_TYPES, NAME_PREFIX, RERUN_KINDS, autoStartDate, buildName, customTableRows,
+  distributeOps, endDateOf, entryToForm, formToEntry, hasAutoStart, hasSerial, hasShop,
+  mergeOps, nextSerial, serialName, stripPrefix,
 } from '../lib/customBanners.js';
+import { copyText, toTSV } from '../lib/clipboard.js';
 import { localToday } from '../lib/date.js';
 import OpPicker from './OpPicker.vue';
 import CustomJsonDialog from './CustomJsonDialog.vue';
@@ -255,6 +256,26 @@ function remove(uid) {
    这里只留一个按钮 —— 编辑框本身在 `CustomJsonDialog.vue` 里。
    用户要的是「别把大编辑框挤在主弹窗里」，所以拆成子窗（`showJson` 控制显隐）。 */
 const showJson = ref(false);
+
+/* ---------------- 复制为表格（2026-12-17） ----------------
+   把**三服已生效**的自设复制成 TSV，粘进金山文档就是一张表，由资源仓库每天 22:53 的
+   `fetch-daily.yml` 读表生成 `data/banners_custom_<srv>.json`（网站自定义卡池）。
+   ⚠️ 只取 `myList`（去重后活下来的那些）—— 被吃掉的条目与已公布卡池重复，入库只会撞车。
+   ⚠️ 日期与补零序号由 `customTableRows()` 加 `'` 强制文本，免得表格软件按日期 / 数值解析。 */
+const copyMsg = ref('');
+const serverLabels = computed(() => Object.fromEntries(
+  site.servers.map((s) => [s.id, s.label]),
+));
+
+async function copyTable() {
+  const n = myList.value.length;
+  if (!n) {
+    copyMsg.value = '没有已生效的自设可复制';
+    return;
+  }
+  const ok = await copyText(toTSV(customTableRows(myList.value, serverLabels.value)));
+  copyMsg.value = ok ? `已复制 ${n} 条（可直接粘进表格）` : '复制失败：浏览器不允许写剪贴板';
+}
 </script>
 
 <template>
@@ -400,8 +421,19 @@ const showJson = ref(false);
       <div class="cbd-subhd">JSON 编辑（全部服务器）</div>
       <div class="cbd-iorow">
         <button class="btn" type="button" @click="showJson = true">编辑 JSON…</button>
-        <span class="cbd-hint">看 / 改全部自设、整段复制走备份 —— <b>会另开一个窗</b></span>
+        <button
+          class="btn" type="button" :disabled="!myList.length"
+          :title="myList.length
+            ? '把三服已生效的自设复制成 TSV（可直接粘进金山文档 / Excel）'
+            : '还没有已生效的自设'"
+          @click="copyTable"
+        >复制为表格</button>
+        <span class="cbd-hint">
+          「编辑 JSON…」看 / 改全部自设、整段复制走备份（<b>会另开一个窗</b>）；
+          「复制为表格」导出<b>三服已生效</b>的自设，可直接粘进金山文档
+        </span>
       </div>
+      <p v-if="copyMsg" class="cbd-hint">{{ copyMsg }}</p>
     </div>
 
     <!-- JSON 编辑**子窗**（盖在主弹窗上面，见组件里的说明） -->
