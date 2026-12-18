@@ -35,6 +35,7 @@ import {
   emptyPredFilters,
   loadPredictionFile,
   predictionAsOf as predAsOf,
+  predictionNames as predNames,
   predictionProfessions as predProfessions,
   predictionRows as predRows,
 } from '../lib/predictions.js';
@@ -218,12 +219,12 @@ export const useSiteStore = defineStore('site', {
     /** 当前服预测加载失败的原因（空串 = 没有失败） */
     predictionError: (s) => s.predictError[s.server] || '',
 
-    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变） */
-    predictionTotal: (s) => Object.keys(s.predictionsByServer[s.server]?.items || {}).length,
+    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 限定干员已剔除 */
+    predictionTotal: (s) => predNames(s.predictionsByServer[s.server], s.operators).length,
 
-    /** 列表行（筛选 + 排序后的结果） */
+    /** 列表行（筛选 + 排序后的结果；排序见 lib/predictions.js，按当前服的实装日） */
     predictionRows(s) {
-      return predRows(s.predictionsByServer[s.server], s.operators, s.predFilters);
+      return predRows(s.predictionsByServer[s.server], s.operators, s.predFilters, s.server);
     },
 
     /** 右栏「职业」筛选项（按全量算，不跟着其它筛选收窄，见 lib/predictions.js） */
@@ -231,8 +232,8 @@ export const useSiteStore = defineStore('site', {
       return predProfessions(s.predictionsByServer[s.server], s.operators);
     },
 
-    /** 右栏「干员」选择框的候选池 = 当前服预测里的全部干员名 */
-    predictionOpPool: (s) => Object.keys(s.predictionsByServer[s.server]?.items || {}),
+    /** 右栏「干员」选择框的候选池 = 当前服预测里的全部干员名（限定干员已剔除） */
+    predictionOpPool: (s) => predNames(s.predictionsByServer[s.server], s.operators),
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */
     publishedBanners(s) {

@@ -6,14 +6,16 @@
  *   · `row`  = `lib/predictions.js` 的 `predictionRows()` 一行（含 `pred` / `op`）
  *   · `asOf` = 预测基准日（`meta.asOf`）—— **必须显示**，因为文案里的「近几期内」
  *              都是相对这一天说的
+ *   · `image`= 是否图片模式（头像）；**简洁模式显示名字首字**，与列表卡片一致
  *
- * ⚠️ 字段值可能是**空串**（限定干员的 `next_shop` / `next_cla` / `migrate` 恒为空），
- *    统一显示成 `—`，不要拼进句子里。
+ * ⚠️ 字段值可能是**空串**（限定的那几项、或模型没有该预测），统一显示成 `—`，
+ *    不要拼进句子里。
  * ⚠️ 刻意**不 import store**：弹窗只吃 props，`verify-render` 可以裸 SSR 它
- *    （与 `CrossServerUpDialog` 同一做法）。
+ *    （与 `CrossServerUpDialog` 同一做法）—— 所以 `image` 由外面传进来，不在这里读。
  */
 import { onBeforeUnmount, onMounted } from 'vue';
 import AvatarImg from './AvatarImg.vue';
+import { nameInitial } from '../lib/avatars.js';
 import { PRED_FIELD_ROWS, predTypeClass } from '../lib/predictions.js';
 
 const props = defineProps({
@@ -23,6 +25,8 @@ const props = defineProps({
   asOf: { type: String, default: '' },
   /** 预测文件的 meta（模型版本 / 生成日等，只用于页脚小字） */
   meta: { type: Object, default: () => ({}) },
+  /** 图片模式（`false` = 简洁模式：头像位换名字首字） */
+  image: { type: Boolean, default: false },
 });
 const emit = defineEmits(['close']);
 
@@ -42,7 +46,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="cbd-box pred-box" role="dialog" aria-modal="true" :aria-label="`${row.name} 的 UP 预测`">
       <div class="cbd-hd">
         <span class="h pred-hd">
-          <AvatarImg :op="row.op || { scName: row.name }" shape="square" img-class="pred-av-lg" />
+          <AvatarImg v-if="image" :op="row.op || { scName: row.name }" shape="square" img-class="pred-av-lg" />
+          <span v-else class="pred-init" aria-hidden="true">{{ nameInitial(row.name) }}</span>
           <span class="pred-hd-name">{{ row.name }}</span>
         </span>
         <button class="drawer-close" type="button" title="关闭" @click="emit('close')">✕</button>

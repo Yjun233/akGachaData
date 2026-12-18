@@ -3519,9 +3519,42 @@ try {
       clsHas(btnClass(ph, '干员UP预测'), 'navitem', 'active'), true);
     check('预测页：中间列出全部干员（每人一张卡片）',
       count(ph, /class="pred-op"/g), Object.keys(items).length);
+    check('预测产物：限定干员已剔除（入库就没有，页面也不显示）',
+      Object.entries(items).every(([n, x]) => !pred.store.operators[n]?.isLimited
+        && x.op_type !== '限定干员'), true);
+    /* 简洁模式（默认）不显示头像，头像位换成名字首字（2026-12-19 用户要求） */
+    check('预测页：简洁模式不显示头像，头像位是名字首字',
+      count(ph, /class="pred-init"/g) === Object.keys(items).length && !/pred-av/.test(ph), true);
+    const pic = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setAvatarMode('image');
+    });
+    check('预测页：图片模式仍显示头像（不出现首字占位）',
+      count(pic.html, /class="pred-av avt-real"/g) === Object.keys(items).length
+        && !pic.html.includes('pred-init'), true);
     check('预测页：标题旁写明预测基准日（meta.asOf）',
       ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
     check('预测页：弹窗默认不渲染（点开才出现）', count(ph, /class="cbd-mask"/g), 0);
+
+    /* 排序（用户 2026-12-19 定）：实装日 → 星级（6 先 5）→ 职业固定序 → 拼音。
+       期望值不从 rows 自己推（那等于自证），而是拿**原始字段**重算一遍比较。 */
+    const { pinyinSortKey } = await vite.ssrLoadModule('/src/lib/opSearch.js');
+    const profRank = ['先锋', '重装', '狙击', '术师', '医疗', '辅助', '特种', '近卫'];
+    const relOf = (r) => pred.store.operators[r.name]?.[`${pred.store.server}ReleaseDate`] || '';
+    const pr = (p) => {
+      const i = profRank.indexOf(p);
+      return i < 0 ? profRank.length : i;
+    };
+    const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
+    const cmp = (a, b) => (cmpStr(relOf(a), relOf(b)))
+      || (b.rarity - a.rarity)
+      || (pr(a.profession) - pr(b.profession))
+      || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name));
+    const sorted = pred.store.predictionRows;
+    check('预测页：拼音键已就位（不是退化成名字本身）',
+      pinyinSortKey('银灰') !== '银灰', true);
+    check('预测页：排序 = 实装日 → 星级（6 先 5）→ 职业固定序 → 拼音',
+      sorted.every((r, i) => !i || cmp(sorted[i - 1], r) <= 0), true);
 
     const six = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
@@ -3541,7 +3574,7 @@ try {
       count(nurse.html, /class="pred-op"/g),
       Object.keys(items).filter((n) => pred.store.operators[n]?.profession === '医疗').length);
 
-    const firstName = Object.keys(items)[0];
+    const firstName = pred.store.predictionRows[0].name;
     const one = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
       s.setPredOps([firstName]);
@@ -3551,15 +3584,19 @@ try {
     check('预测页：干员筛选命中的人出现在列表里',
       one.html.includes(firstName), true);
 
-    /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」 */
+    /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」。
+       ⚠️ 限定干员 2026-12-19 起**不入库**（旧夹具取不到了），这里用**人造空字段**当夹具：
+          要守的是「空串 → `—`」这个显示口径，跟是谁无关。 */
     const { default: PredictionDialog } = await vite.ssrLoadModule('/src/components/PredictionDialog.vue');
-    const limited = Object.values(items).find((x) => x.op_type === '限定干员' && !x.next_shop);
     const lrow = {
-      name: limited.operator,
-      pred: limited,
-      op: pred.store.operators[limited.operator],
-      rarity: limited.rarity,
-      profession: pred.store.operators[limited.operator]?.profession || '',
+      name: '夹具',
+      op: null,
+      rarity: 6,
+      profession: '术师',
+      pred: {
+        op_type: '标准干员',
+        last_up: '', last_shop: '', next_up: '', next_shop: '', next_cla: '', migrate: '',
+      },
     };
     const dialogHtml = await renderToString(createSSRApp(PredictionDialog, {
       row: lrow, asOf: payload.meta.asOf, meta: payload.meta,
@@ -3569,9 +3606,8 @@ try {
     check('预测弹窗：六行字段齐全（上次/下次 UP、进店、甄选、迁入）',
       ['上次 UP', '上次进店', '下次 UP', '下次进店', '下次中坚甄选', '迁入中坚']
         .every((s) => dialogHtml.includes(s)), true);
-    check('预测弹窗：限定干员的空字段显示 `—`（不是空行）',
-      count(dialogHtml, /empty pred-row/g),
-      ['next_shop', 'next_cla', 'migrate'].filter((k) => !limited[k]).length);
+    check('预测弹窗：空字段显示 `—`（不是空行）',
+      count(dialogHtml, /empty pred-row/g), 6);
 
     /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
     const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');

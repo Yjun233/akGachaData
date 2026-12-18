@@ -41,6 +41,12 @@ const escapeXml = (s) =>
   }[c]));
 
 /**
+ * 干员名的**首字**（占位图与「简洁模式」的首字块共用，保证两处取的是同一个字）。
+ * @param {string} name 干员显示名
+ */
+export const nameInitial = (name) => String(name || '?').trim().charAt(0) || '?';
+
+/**
  * 生成占位头像（data URI）。
  * @param {string} name  干员名（取首字）
  * @param {'square'|'circle'} shape
@@ -50,7 +56,7 @@ export function placeholderAvatar(name, shape = 'square') {
   const hit = cache.get(key);
   if (hit) return hit;
 
-  const ch = escapeXml((name || '?').trim().charAt(0) || '?');
+  const ch = escapeXml(nameInitial(name));
   const clip = shape === 'circle'
     ? '<circle cx="90" cy="90" r="90"/>'
     : '<rect width="180" height="180"/>';

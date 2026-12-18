@@ -5,20 +5,58 @@
  *   `{ meta: { asOf, server, modelVersion, … }, items: { <scName>: {...} } }`
  * 每条形如
  *   `{ operator, rarity, op_type, last_up, last_shop, next_up, next_shop, next_cla, migrate }`
- * ⚠️ 部分字段是**空串**（限定干员的 `next_shop` / `next_cla` / `migrate` 恒为空，
- *    表示「没有这一项预测」），界面必须显示成 `—`，不能当成普通文案拼。
+ * ⚠️ 部分字段是**空串**（表示「没有这一项预测」），界面必须显示成 `—`，不能当成普通文案拼。
  * ⚠️ **职业**不在预测文件里 —— 要从 `operators.json` 的 `profession` 补；
  *    预测的 `rarity` 则直接用文件里的值（它是模型侧的判据，别拿干员表覆盖）。
  *
  * 全站口径：
  *  - 预测文案里的「近几期内」「大概率」都是**相对 `meta.asOf`**（预测基准日）说的，
  *    页面必须把那个日期显示出来；
- *  - 列表默认按 **星级降序 → 职业固定顺序 → 名字码点序**，切筛选不会让同一批人乱跳。
+ *  - 列表默认按 **实装日（升序）→ 星级（6 星先、5 星后）→ 职业固定序 → 拼音**，
+ *    切筛选不会让同一批人乱跳（用户 2026-12-19 定，见 `PRED_SORT_PROFESSION_ORDER`）；
+ *  - **限定干员不进列表**：资源仓库的产物已经剔掉（`run_predictions.py`），
+ *    这里再兜一层 —— 万一吃到旧产物 / 单条脏数据，页面也不会多出限定卡片。
  */
 import { predictionUrl } from './resource.js';
+import { ensurePinyin, pinyinSortKey } from './opSearch.js';
 
 /** 职业的固定展示顺序（与游戏内一致）；未知职业排在最后 */
 export const PROFESSION_ORDER = ['先锋', '近卫', '重装', '狙击', '术师', '医疗', '辅助', '特种'];
+
+/**
+ * 列表**排序**用的职业顺序（用户 2026-12-19 指定）。
+ * ⚠️ 与上面的 `PROFESSION_ORDER`（右栏筛选项的展示顺序）**不是一回事**，别合并：
+ *    筛选项照旧按游戏内的「先锋 近卫 重装…」排，列表的末级次序按这一条。
+ */
+export const PRED_SORT_PROFESSION_ORDER = ['先锋', '重装', '狙击', '术师', '医疗', '辅助', '特种', '近卫'];
+
+/** 各服「实装日」对应的字段（`operators.json`）；某服没有就退回国服日期 */
+const RELEASE_FIELD = { sc: 'scReleaseDate', en: 'enReleaseDate', tc: 'tcReleaseDate' };
+
+/**
+ * 干员的实装日（`YYYY-MM-DD`）。
+ *
+ * ⚠️ 用**当前服**的日期（外服页面按外服实装日排）；外服还没上线的那批是 `null`，
+ *    退回国服日期 —— 否则它们会整批挤到最后（看着像「排错了」）。
+ */
+export function opReleaseDate(op, server = 'sc') {
+  return op?.[RELEASE_FIELD[server] || RELEASE_FIELD.sc] || op?.scReleaseDate || '';
+}
+
+/** 该条预测是否属于**限定干员**（干员表的 `isLimited`，或模型输出的 `op_type` 任一命中） */
+export function isLimitedPred(pred, op) {
+  return op?.isLimited === true || pred?.op_type === '限定干员';
+}
+
+/**
+ * 产物里**参与展示**的干员名（已剔除限定干员）。
+ * 页面上的总数 / 筛选候选池 / 列表都走它，保证「分母」与「列表」同一口径。
+ */
+export function predictionNames(payload, operatorByName) {
+  return Object.entries(payload?.items || {})
+    .filter(([name, pred]) => !isLimitedPred(pred, operatorByName?.[name]))
+    .map(([name]) => name);
+}
 
 /** 筛选状态的初始值（`rarity: 0` = 全部星级） */
 export const emptyPredFilters = () => ({ rarity: 0, professions: [], ops: [] });
@@ -49,15 +87,30 @@ export function predictionAsOf(payload, meta) {
   return payload?.meta?.asOf || meta?.predictions?.asOf || '';
 }
 
+/** 字符串比较；空串（缺日期 / 缺键）**永远垫底**，不受升降序影响 */
+const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
+
+/** 职业排序权重（不在固定序里的职业排最后） */
+const profRank = (p) => {
+  const i = PRED_SORT_PROFESSION_ORDER.indexOf(p);
+  return i < 0 ? PRED_SORT_PROFESSION_ORDER.length : i;
+};
+
 /**
  * 当前服的预测条目 → 列表行（已按固定口径排序）。
+ *
+ * 排序（用户 2026-12-19 定）：**实装日升序**（缺日期垫底）→ **星级降序**（6 先 5）→
+ * **职业固定序**（先锋 重装 狙击 术师 医疗 辅助 特种 近卫）→ **拼音**升序。
+ * 同一个实装日里的多个人（新池同期的 6★ + 5★）因此总是稳定的。
  *
  * @param {object|null} payload           `{ meta, items }`（该服没有预测时为 null）
  * @param {object}      operatorByName    干员表（`operators.json`，按 scName 索引）
  * @param {object}      filters           `{ rarity, professions, ops }`
- * @returns {Array<{name:string, pred:object, op:object|null, rarity:number, profession:string}>}
+ * @param {string}      server            当前服（`sc` / `en` / `tc`，决定取哪个实装日）
+ * @returns {Array<{name:string, pred:object, op:object|null, rarity:number,
+ *                  profession:string, release:string}>}
  */
-export function predictionRows(payload, operatorByName, filters = {}) {
+export function predictionRows(payload, operatorByName, filters = {}, server = 'sc') {
   const items = payload?.items || {};
   const rarity = Number(filters.rarity) || 0;
   const professions = new Set(filters.professions || []);
@@ -66,19 +119,18 @@ export function predictionRows(payload, operatorByName, filters = {}) {
   for (const [name, pred] of Object.entries(items)) {
     if (ops.size && !ops.has(name)) continue;
     const op = operatorByName?.[name] || null;
+    if (isLimitedPred(pred, op)) continue;      // 限定干员不入列表（产物里本就不该有）
     const r = pred?.rarity ?? op?.rarity ?? 0;
     if (rarity && r !== rarity) continue;
     const profession = op?.profession || '';
     if (professions.size && !professions.has(profession)) continue;
-    rows.push({ name, pred, op, rarity: r, profession });
+    rows.push({ name, pred, op, rarity: r, profession, release: opReleaseDate(op, server) });
   }
-  const profIndex = (p) => {
-    const i = PROFESSION_ORDER.indexOf(p);
-    return i < 0 ? PROFESSION_ORDER.length : i;
-  };
-  rows.sort((a, b) => (b.rarity - a.rarity)
-    || (profIndex(a.profession) - profIndex(b.profession))
-    || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  rows.sort((a, b) => (cmpStr(a.release, b.release))
+    || (b.rarity - a.rarity)
+    || (profRank(a.profession) - profRank(b.profession))
+    || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name))
+    || cmpStr(a.name, b.name));
   return rows;
 }
 
@@ -90,7 +142,7 @@ export function predictionRows(payload, operatorByName, filters = {}) {
  */
 export function predictionProfessions(payload, operatorByName) {
   const counts = new Map();
-  for (const name of Object.keys(payload?.items || {})) {
+  for (const name of predictionNames(payload, operatorByName)) {
     const profession = operatorByName?.[name]?.profession || '未分类';
     counts.set(profession, (counts.get(profession) || 0) + 1);
   }
@@ -119,12 +171,18 @@ export function predictionVersion(meta) {
  * - 该服没有预测文件（404）→ 返回 null，页面显示「暂无预测数据」；
  * - 其它 HTTP / 网络错误 → 抛错，由 store 记成 `predictionError`，页面显示失败提示 + 重试；
  * - **绝不参与首屏加载**，所以预测慢 / 挂掉都不会拖住卡池等已有页面。
+ * - 同时把**拼音字典**（懒加载的 pinyin-pro）拉起来 —— 列表末级排序要按拼音，
+ *   字典没到位的那一帧会先按码点排（见 `pinyinSortKey`）。两者并行，不额外拖时间；
+ *   字典加载失败也不影响取数（排序退化成码点序）。
  *
  * @param {string} server 服务器 id（`sc` / `en` / `tc`）
  * @param {object} meta   站点 metadata（取 `metadata.predictions` 拼版本号）
  */
 export async function loadPredictionFile(server, meta) {
-  const res = await fetch(predictionUrl(`predictions_${server}.json`, predictionVersion(meta)));
+  const [res] = await Promise.all([
+    fetch(predictionUrl(`predictions_${server}.json`, predictionVersion(meta))),
+    ensurePinyin(),
+  ]);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`预测数据加载失败（HTTP ${res.status}）`);
   const json = await res.json();

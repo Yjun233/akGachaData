@@ -39,6 +39,31 @@ export function ensurePinyin() {
 /** 字典是否已就位（只为调试/测试方便） */
 export const pinyinReady = () => !!pinyinFn;
 
+/** name → 拼音排序键的缓存（排序每次筛选都要重算，别每次都过一遍字典） */
+const sortKeyCache = new Map();
+
+/**
+ * 名字的**拼音排序键**（去声调、小写；非汉字名退化成自己的小写）。
+ *
+ * 给「干员UP预测」的末级排序用（实装日 → 星级 → 职业都相同的少数人按拼音排）。
+ * ⚠️ 字典没到位时只能退化成名字本身 —— 所以调用方要**先 `ensurePinyin()`**
+ *    （预测页的 `loadPredictionFile()` 已经等它一起就位，见 `lib/predictions.js`）；
+ *    没等到就排序的话，同一批人会按码点序临时排着，看着像「顺序没生效」。
+ * ⚠️ 结果带「字典到位」状态：字典没到位的那次不写缓存，否则会永久记住码点键。
+ */
+export function pinyinSortKey(name) {
+  const key = String(name ?? '');
+  const hit = sortKeyCache.get(key);
+  if (hit) return hit;
+  const han = key.replace(/[^\u4e00-\u9fa5]/g, '');
+  const canPinyin = !!han && !!pinyinFn;
+  const v = canPinyin
+    ? pinyinFn(han, { toneType: 'none', type: 'array' }).join('').toLowerCase()
+    : key.toLowerCase();
+  if (!han || canPinyin) sortKeyCache.set(key, v);
+  return v;
+}
+
 /**
  * 关键词归一化：转小写、去掉拉丁变音符号与常见标点 / 空白
  * （`yin hui` = `yinhui`、`Kal'tsit` = `kaltsit`、`Mr. Nothing` = `mrnothing`）。

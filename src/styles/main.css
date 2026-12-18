@@ -1432,8 +1432,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 /* ---------------- 干员 UP 预测（/predictions，2026-12-18） ----------------
    中间是「全部干员」的卡片墙（点开看预测），右栏三个筛选项复用既有控件：
    星级走 `.seg`、职业走「寻访筛选」那套 `.tgroup` / `.ttype`、干员走 `OpPicker`。
-   ⚠️ 卡片**固定显示头像**（不跟左栏「简洁 / 图片」模式）—— 这里是靠脸认人的列表，
-      头像与名字并排扫得最快；表格页那套模式不受影响。 */
+   干员展示跟左栏「简洁 / 图片」模式走（2026-12-19 用户要求）：简洁模式下**不显示头像**，
+   头像位换成**名字首字**的占位块（`.pred-init`，配色与头像的首字占位图一致）。 */
 .pred-grid{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
   gap:8px;padding:14px 16px;
@@ -1449,6 +1449,12 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 /* 头像外层（AvatarImg 的 `.avt-img`）显式给尺寸，否则加载失败时占位层会塌成 0 宽 */
 .pred-op .avt-img{flex:0 0 auto;width:34px;height:34px}
 .pred-av{width:34px;height:34px;border-radius:8px;object-fit:cover;background:var(--blue-100)}
+/* 简洁模式的首字占位块（与 AvatarImg 的首字占位图同尺寸、同配色） */
+.pred-init{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  width:34px;height:34px;border-radius:8px;
+  background:var(--blue-100);color:#1b4f9c;font-size:15px;font-weight:700;line-height:1;
+}
 .pred-op-main{display:flex;flex-direction:column;gap:1px;min-width:0}
 .pred-op-name{
   font-size:13.5px;font-weight:700;color:var(--blue-900);
@@ -1470,6 +1476,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-hd{display:flex;align-items:center;gap:8px;min-width:0}
 .pred-hd .avt-img{width:30px;height:30px;flex:0 0 auto}
 .pred-av-lg{width:30px;height:30px;border-radius:7px;object-fit:cover;background:var(--blue-100)}
+/* 弹窗标题里的首字占位（简洁模式），比卡片里的小一号，与头像同尺寸 */
+.pred-hd .pred-init{width:30px;height:30px;border-radius:7px;font-size:13px}
 .pred-hd-name{font-size:15px;font-weight:700;color:var(--blue-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pred-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 /* `.badge` 默认 margin-left:auto（表格里用来贴右端）—— 这一行不需要 */
