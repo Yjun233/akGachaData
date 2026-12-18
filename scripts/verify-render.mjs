@@ -3512,7 +3512,8 @@ try {
     const real = banners.store.publishedBanners.find(
       (b) => b.type === 'double' && b.upOperators?.some((o) => o.rarity === 6)
     );
-    /* 去重口径（2026-12-18）：**同类型 + 开始日相差 ≤ 7 天**，不看名字 / 干员。
+    /* 去重口径（2026-12-18）：**同类型 + 开始日相差 ≤ 7 天**，不看名字；除 `single` 外不比干员
+       （`single` 额外要求六星集合一致 —— 本夹具是 `double`，所以六星抄不抄都不影响判定）。
        这里仍照抄真实池的三组干员 —— 因为 `double` 的「进店 1 六星 + 1 五星」是硬校验，
        存进本地存储的条目必须合法（去重本身不看它们）。 */
     const names = (r) => real.upOperators.filter((o) => o.rarity === r).map((o) => o.scCharName);

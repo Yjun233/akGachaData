@@ -861,15 +861,22 @@ const existAt = (start, six = '怒潮凛冬') => [{
 check('自定义卡池：同类型 + 开始日差 7 天 → 判为同一场（丢自定义）',
   dedupe(cbSingle, existAt('2026-10-15')).dropped.length, 1);
 check('自定义卡池：差 8 天 → 不算同一场', dedupe(cbSingle, existAt('2026-10-16')).kept.length, 1);
-check('自定义卡池：干员完全不同也照样判同一场（口径不看干员）',
-  dedupe(cbSingle, existAt('2026-10-09', '别的干员')).dropped.length, 1);
+check('自定义卡池：single 六星不同 → 不算同一场（single 额外要求六星集合一致）',
+  dedupe(cbSingle, existAt('2026-10-09', '别的干员')).kept.length, 1);
 check('自定义卡池：类型不同 → 不算同一场',
   dedupe(cbSingle, [{ ...existAt('2026-10-08')[0], type: 'double' }]).kept.length, 1);
+check('自定义卡池：非 single 类型六星不同也照样判同一场（只有 single 看干员）',
+  Boolean(coveredBy({ type: 'double', startDate: '2026-10-08', upOperators: [] },
+    [{ ...existAt('2026-10-09', '别的干员')[0], type: 'double' }])), true);
 /* 2026-12-17：网站自定义卡池（banners_custom_<srv>.json）与本地自设共用 `coveredBy` ——
    脚本侧的 prune、站点侧的两级去重必须同一口径，否则会出现「脚本删了、站点还显示」的漂移。 */
-check('网站自定义卡池：coveredBy 与 dedupe 同一口径（同类型 + 7 天）',
-  Boolean(coveredBy({ type: 'single', startDate: '2026-10-08', upOperators: [] },
-    existAt('2026-10-15'))), true);
+check('网站自定义卡池：coveredBy 与 dedupe 同一口径（同类型 + 7 天 + single 六星一致）',
+  Boolean(coveredBy({
+    type: 'single', startDate: '2026-10-08',
+    upOperators: [{ scCharName: '怒潮凛冬', rarity: 6 }],
+  }, existAt('2026-10-15'))), true);
+check('网站自定义卡池：single 六星集合为空 → 不判覆盖（空集合不能「等于任何空集合」）',
+  coveredBy({ type: 'single', startDate: '2026-10-15', upOperators: [] }, existAt('2026-10-15')), null);
 check('网站自定义卡池：类型不同 → 不判覆盖',
   coveredBy({ type: 'double', startDate: '2026-10-08' }, existAt('2026-10-08')), null);
 

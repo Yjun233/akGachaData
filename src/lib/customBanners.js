@@ -712,32 +712,41 @@ export function validate(entry, lookup = () => undefined) {
 
 /* ---------------------------------------------------------------- 去重 */
 
+/** 六星名字集合的稳定键（排序后拼串）—— **只给 `single` 的判等用**（见 `coveredBy`） */
+const sixKeyOf = (b) => [...new Set(namesOf(sixOf(b)))].sort().join('|');
+
 /**
  * 一个卡池有没有被 `existing` 里的某一期**覆盖**（= 判为「同一场」）。
  *
  * 判据（用户 2026-12-18 定，两级来源共用）：
  *   1. **寻访类型相同**（`type`）
  *   2. **开始日相差 ≤ `NEAR_DAYS`（7）天**
+ *   3. `single` **额外要求六星干员集合一致** —— 同一周可能并存首发 / 复刻两条单六，
+ *      只靠日期区分不开；其余五种类型**不比干员**。
  *
  * ⚠️ **不看卡池名** —— 名字是人手打的，写错不该让重复判定失效；
- * ⚠️ **不比较干员集合** —— 自设常常只填了部分干员（例：`自定义_永不落幕·复刻` 少填一个五星），
- *    按集合比会把真实重复漏掉。这两条都是 2026-12-18 用户定下的改动。
+ * ⚠️ 除 `single` 外**不比较干员集合** —— 自设常常只填了部分干员（例：`自定义_永不落幕·复刻`
+ *    少填一个五星），按集合比会把真实重复漏掉。
+ * ⚠️ `single` 的六星集合为空（或对方为空）时**不判覆盖**（空集合会「等于任何空集合」）。
  * ⭐ 2026-12-17 起**网站自定义卡池**也用这条规则（`loadData` 里两级去重），
  *    所以抽成导出函数，保证「脚本侧 prune / 站点侧去重 / 本地自设」三处口径一致。
  *
- * @param {object} banner  要判定的卡池（`type` + `startDate` 就够）
+ * @param {object} banner  要判定的卡池（`type` + `startDate`；`single` 还要 `upOperators`）
  * @param {Array<object>} existing 用来比的卡池数组
  * @returns {object|null} 命中的那一条；没撞上给 null
  */
 export function coveredBy(banner, existing) {
   const type = banner?.type;
   if (!type) return null;
+  const wantSix = type === 'single' ? sixKeyOf(banner) : '';
+  if (type === 'single' && !wantSix) return null;
   return (existing || []).find((b) => b?.type === type
+    && (type !== 'single' || sixKeyOf(b) === wantSix)
     && Math.abs(diffDays(banner.startDate, b.startDate)) <= NEAR_DAYS) || null;
 }
 
 /**
- * 与**已有卡池**去重（判据见 `coveredBy()`：同类型 + 开始日相差 ≤ 7 天）。
+ * 与**已有卡池**去重（判据见 `coveredBy()`：同类型 + 开始日相差 ≤ 7 天，`single` 另需六星一致）。
  *
  * ⚠️ `existing` 必须是**全量**（主表 + 中坚合并后的），否则自设的中坚池永远撞不上
  *   已公布的中坚池 —— 中坚 2026-10-06 起在单独文件里，见预研 §3.2。
