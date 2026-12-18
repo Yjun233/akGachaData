@@ -69,8 +69,11 @@ export const CUSTOM_TYPES = ['double', 'joint', 'stdfes', 'single', 'classic', '
 /** 名字前缀 —— 站点上一眼能看出「这是自设数据」 */
 export const NAME_PREFIX = '自定义_';
 
-/** 去重的「时间相近」阈值：**开始日**相差 ≤ 15 天（用户 2026-10-04 定，只比开始日） */
-export const NEAR_DAYS = 15;
+/**
+ * 去重的「时间相近」阈值：**开始日**相差 ≤ 7 天（只比开始日，不比区间重叠）。
+ * ⚠️ 2026-12-18 由 15 天收紧到 7 天（用户定），并与"只看类型、不看名字 / 干员"一起生效。
+ */
+export const NEAR_DAYS = 7;
 
 /**
  * 自设卡池的时长（天）—— 用户 2026-10-06 定：**表单不给结束日期**，一律「开始日 + 14 天」。
@@ -709,37 +712,32 @@ export function validate(entry, lookup = () => undefined) {
 
 /* ---------------------------------------------------------------- 去重 */
 
-const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
-
 /**
  * 一个卡池有没有被 `existing` 里的某一期**覆盖**（= 判为「同一场」）。
  *
- * 判据（用户 2026-10-04 定，两级来源共用）：
- *   1. **六星名字集合相等**（Set 相等、顺序无关；**名字不参与比对**）
- *   2. **开始日相差 ≤ `NEAR_DAYS` 天**
+ * 判据（用户 2026-12-18 定，两级来源共用）：
+ *   1. **寻访类型相同**（`type`）
+ *   2. **开始日相差 ≤ `NEAR_DAYS`（7）天**
  *
- * ⚠️ 六星集合为空时**一律不算覆盖** —— 其他寻访（`banners_oth_*`）不填干员，
- *    不挡住这条会把没有六星的自设误判成「撞上任何池子」。
+ * ⚠️ **不看卡池名** —— 名字是人手打的，写错不该让重复判定失效；
+ * ⚠️ **不比较干员集合** —— 自设常常只填了部分干员（例：`自定义_永不落幕·复刻` 少填一个五星），
+ *    按集合比会把真实重复漏掉。这两条都是 2026-12-18 用户定下的改动。
  * ⭐ 2026-12-17 起**网站自定义卡池**也用这条规则（`loadData` 里两级去重），
  *    所以抽成导出函数，保证「脚本侧 prune / 站点侧去重 / 本地自设」三处口径一致。
  *
- * @param {object} banner  要判定的卡池（`upOperators` + `startDate` 就够）
+ * @param {object} banner  要判定的卡池（`type` + `startDate` 就够）
  * @param {Array<object>} existing 用来比的卡池数组
  * @returns {object|null} 命中的那一条；没撞上给 null
  */
 export function coveredBy(banner, existing) {
-  const sixSet = new Set(namesOf(sixOf(banner)));
-  if (!sixSet.size) return null;
-  return (existing || []).find((b) => {
-    const gap = diffDays(banner.startDate, b.startDate);
-    if (Math.abs(gap) > NEAR_DAYS) return false;
-    const bSix = new Set((b.upOperators || []).filter((o) => o.rarity === 6).map((o) => o.scCharName));
-    return sameSet(sixSet, bSix);
-  }) || null;
+  const type = banner?.type;
+  if (!type) return null;
+  return (existing || []).find((b) => b?.type === type
+    && Math.abs(diffDays(banner.startDate, b.startDate)) <= NEAR_DAYS) || null;
 }
 
 /**
- * 与**已有卡池**去重（判据见 `coveredBy()`，**同时成立**才算同一场）。
+ * 与**已有卡池**去重（判据见 `coveredBy()`：同类型 + 开始日相差 ≤ 7 天）。
  *
  * ⚠️ `existing` 必须是**全量**（主表 + 中坚合并后的），否则自设的中坚池永远撞不上
  *   已公布的中坚池 —— 中坚 2026-10-06 起在单独文件里，见预研 §3.2。

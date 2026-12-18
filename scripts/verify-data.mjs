@@ -511,7 +511,7 @@ check('自定义卡池：类型白名单 6 个，且都能在 TYPE_LABEL 里找�
   CUSTOM_TYPES.length === 6 && CUSTOM_TYPES.every((t) => TYPE_LABEL[t]), true);
 check('自定义卡池：白名单排除了三种限定 + 前路回响 + 双五寻访',
   ['limcel', 'limspr', 'limsum', 'mainfes', 'five'].every((t) => !CUSTOM_TYPES.includes(t)), true);
-check('自定义卡池：去重的「时间相近」阈值 = 15 天', NEAR_DAYS, 15);
+check('自定义卡池：去重的「时间相近」阈值 = 7 天', NEAR_DAYS, 7);
 check('自定义卡池：名字前缀 = 自定义_', NAME_PREFIX, '自定义_');
 
 check('自定义卡池：单六空名 → 自定义_<第一个六星>池',
@@ -851,25 +851,27 @@ check('批量粘贴：两栏各自追加 → 先六星后五星，互不影响',
   return `${six.join(',')}|${five.join(',')}`;
 })(), '凯尔希,老鲤|德·托莱多,海霓');
 
-/* ---- 去重（两条判据同时成立才算同一场）---- */
+/* ---- 去重（判据 = 同类型 + 开始日相差 ≤ 7 天；不看名字、不比干员）---- */
 const cbSingle = [{ ...cbSingleEntry, uid: 1 }];
 /* ⚠️ 「已公布卡池」这一侧的 `upOperators` 也是**新 schema**（scCharName + charId） */
 const existAt = (start, six = '怒潮凛冬') => [{
   id: 'w', scName: '已公布的池', type: 'single', startDate: start, endDate: '2026-12-01',
   upOperators: [{ scCharName: six, charId: 'char_x', rarity: 6, isLimited: false, isShop: false }],
 }];
-check('自定义卡池：六星一致 + 开始日差 15 天 → 判为同一场（丢自定义）',
-  dedupe(cbSingle, existAt('2026-10-23')).dropped.length, 1);
-check('自定义卡池：差 16 天 → 不算同一场', dedupe(cbSingle, existAt('2026-10-24')).kept.length, 1);
-check('自定义卡池：六星不一致 → 不算同一场',
-  dedupe(cbSingle, existAt('2026-10-09', '别的干员')).kept.length, 1);
+check('自定义卡池：同类型 + 开始日差 7 天 → 判为同一场（丢自定义）',
+  dedupe(cbSingle, existAt('2026-10-15')).dropped.length, 1);
+check('自定义卡池：差 8 天 → 不算同一场', dedupe(cbSingle, existAt('2026-10-16')).kept.length, 1);
+check('自定义卡池：干员完全不同也照样判同一场（口径不看干员）',
+  dedupe(cbSingle, existAt('2026-10-09', '别的干员')).dropped.length, 1);
+check('自定义卡池：类型不同 → 不算同一场',
+  dedupe(cbSingle, [{ ...existAt('2026-10-08')[0], type: 'double' }]).kept.length, 1);
 /* 2026-12-17：网站自定义卡池（banners_custom_<srv>.json）与本地自设共用 `coveredBy` ——
    脚本侧的 prune、站点侧的两级去重必须同一口径，否则会出现「脚本删了、站点还显示」的漂移。 */
-check('网站自定义卡池：coveredBy 与 dedupe 同一口径（六星集合 + 15 天）',
-  Boolean(coveredBy({ startDate: '2026-10-08', upOperators: [{ scCharName: '怒潮凛冬', rarity: 6 }] },
-    existAt('2026-10-23'))), true);
-check('网站自定义卡池：六星集合为空 → 不判覆盖（其他寻访不填干员，不能误删）',
-  coveredBy({ startDate: '2026-10-08', upOperators: [] }, existAt('2026-10-08')), null);
+check('网站自定义卡池：coveredBy 与 dedupe 同一口径（同类型 + 7 天）',
+  Boolean(coveredBy({ type: 'single', startDate: '2026-10-08', upOperators: [] },
+    existAt('2026-10-15'))), true);
+check('网站自定义卡池：类型不同 → 不判覆盖',
+  coveredBy({ type: 'double', startDate: '2026-10-08' }, existAt('2026-10-08')), null);
 
 /* ---- 导出 / 导入 / 容错 ---- */
 check('自定义卡池：导出的是 v3（version = 3）', JSON.parse(serialize(cbSingle)).version, 3);

@@ -3503,8 +3503,8 @@ try {
 
   /* ---------------- 自定义卡池：**加载时自动删除**被覆盖的自设 ----------------
      用户 2026-10-06 定：撞上已公布卡池的自设要**自动删掉**（别一直堆在「已忽略」里）。
-     做法：给一个假的 `localStorage`，塞两条 —— 一条**必然撞车**（照抄某个真实已公布池的
-     六星集合、把开始日挪 3 天）、一条不撞 —— 然后跑一次 `loadSiteData()`，
+     做法：给一个假的 `localStorage`，塞两条 —— 一条**必然撞车**（照抄某个真实已公布池的类型、
+     开始日挪 3 天，落在「同类型 + ≤7 天」窗口内）、一条不撞 —— 然后跑一次 `loadSiteData()`，
      看存储里是不是只剩不撞的那条、删掉的那条有没有出现在 `customAutoRemoved` 里。
      ⚠️ 这段会临时替换 `globalThis.localStorage`，所以**必须放在最后**（用完立刻还原）。 */
   {
@@ -3512,8 +3512,9 @@ try {
     const real = banners.store.publishedBanners.find(
       (b) => b.type === 'double' && b.upOperators?.some((o) => o.rarity === 6)
     );
-    /* 照抄真实池的六星 / 五星 / 进店 —— 去重只比「六星集合相等 + 开始日相差 ≤15 天」，
-       而**进店数量是硬校验**（`double` 必须恰好 1 六星 + 1 五星），所以三个都得对上 */
+    /* 去重口径（2026-12-18）：**同类型 + 开始日相差 ≤ 7 天**，不看名字 / 干员。
+       这里仍照抄真实池的三组干员 —— 因为 `double` 的「进店 1 六星 + 1 五星」是硬校验，
+       存进本地存储的条目必须合法（去重本身不看它们）。 */
     const names = (r) => real.upOperators.filter((o) => o.rarity === r).map((o) => o.scCharName);
     const covered = {
       uid: 901, server: 'sc', name: '', type: 'double',
@@ -3548,8 +3549,8 @@ try {
       data.customDropped === undefined, true);
 
     /* ---- 网站自定义卡池（2026-12-17）：优先级 正式数据 > 网站自定义 > 本地自设 ----
-       这里用 `siteCustom` 盖住上面那条「没被覆盖」的 `alive`（六星 / 开始日都一样），
-       于是本地那条也该被自动删掉，并且网站卡池要出现在 `customByServer` 里。 */
+       这里用 `siteCustom` 盖住上面那条「没被覆盖」的 `alive`（同类型、同开始日 → 命中
+       「同类型 + ≤7 天」），于是本地那条也该被自动删掉，并且网站卡池要出现在 `customByServer` 里。 */
     const siteCustom = {
       scName: '自定义_测试网站卡池', enName: null, type: 'double',
       startDate: '2099-05-01', endDate: '2099-05-15',
