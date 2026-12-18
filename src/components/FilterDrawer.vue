@@ -42,6 +42,8 @@ const isStats = computed(() => route.name === 'stats');
    同一份 `site.firstUp`、同一套统计模式与口径，所以判断要覆盖两条路由 */
 const isFirstUp = computed(() => route.name === 'firstUp' || route.name === 'firstUpTable');
 const isUp = computed(() => route.name === 'upHistory');
+/* 干员 UP 预测（2026-12-18 加）：星级 / 职业 / 干员三个条件 */
+const isPredictions = computed(() => route.name === 'predictions');
 /* 跨服卡池对比（2026-11-04）：三服并列，右栏只管类型 / 国服日期范围 / UP 干员。
    ⚠️ 2026-11-15 起拆成两条路由（表格 `crossServer` / 图表 `crossServerChart`），
       两页共用同一套 `crossFilters`，所以判断要覆盖两条。 */
@@ -65,6 +67,7 @@ const filterTitle = computed(() => {
   if (isStats.value) return '参考日期';
   if (isFirstUp.value) return `${firstLabel.value}日期范围`;
   if (isUp.value) return '时间范围与筛选';
+  if (isPredictions.value) return '筛选';
   return '数据筛选';
 });
 
@@ -197,6 +200,19 @@ const upResult = computed(() => {
   const { six, five } = site.upHistory;
   const marks = [...six, ...five].reduce((a, r) => a + r.count, 0);
   return `六星 ${six.length} 位 / 五星 ${five.length} 位 · 共 ${marks} 个 UP 标记`;
+});
+
+/* ---------------- 干员 UP 预测：右栏摘要 ----------------
+   ⚠️ 分母用 `predictionTotal`（该服预测里的全部干员），不是当前命中数 ——
+      否则筛掉几个人后分母跟着变，看不出「筛掉了多少」。 */
+const predProfLabel = computed(() => (!site.predFilters.professions.length
+  ? '全部职业'
+  : `已选 ${site.predFilters.professions.length} 种`));
+
+const predResult = computed(() => {
+  const rows = site.predictionRows;
+  const n = (r) => rows.filter((x) => x.rarity === r).length;
+  return `命中 ${rows.length} / ${site.predictionTotal} 位 · 6★ ${n(6)} · 5★ ${n(5)}`;
 });
 
 /* ---------------- 两条「时间范围」共用的草稿+确认逻辑 ---------------- */
@@ -616,6 +632,60 @@ function resetUp() {
       </label>
       <button class="btn" type="button" @click="site.resetCrossFilters()">重置筛选</button>
       <div class="fresult">{{ crossResult }}</div>
+    </div>
+
+    <!-- 干员 UP 预测：星级 / 职业 / 干员（三个条件叠加，空 = 不按该项筛） -->
+    <div v-else-if="isPredictions" class="drawer-bd pane pane-predictions">
+      <div class="fgroup">
+        <label>星级</label>
+        <div class="seg">
+          <button
+            type="button" :class="{ on: site.predFilters.rarity === 0 }"
+            @click="site.setPredRarity(0)"
+          >全部</button>
+          <button
+            type="button" :class="{ on: site.predFilters.rarity === 6 }"
+            @click="site.setPredRarity(6)"
+          >六星</button>
+          <button
+            type="button" :class="{ on: site.predFilters.rarity === 5 }"
+            @click="site.setPredRarity(5)"
+          >五星</button>
+        </div>
+      </div>
+      <div class="fgroup">
+        <label>职业<span class="fcount">{{ predProfLabel }}</span></label>
+        <!-- 职业按钮组复用「寻访筛选」那套 `.tgroup` / `.ttype` 外观（多选、再点取消） -->
+        <div class="typebtns">
+          <div class="tgroup">
+            <div class="trow">
+              <button
+                v-for="p in site.predictionProfessions" :key="p.name" class="ttype" type="button"
+                :class="{ on: site.predFilters.professions.includes(p.name) }"
+                @click="site.togglePredProfession(p.name)"
+              >{{ p.name }}<span class="pred-pcount">{{ p.count }}</span></button>
+            </div>
+            <div class="tfoot">
+              <button
+                class="btn" type="button" :disabled="!site.predFilters.professions.length"
+                @click="site.setPredProfessions([])"
+              >清空</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="fgroup">
+        <span class="f-label">
+          干员<span class="fcount">{{ site.predFilters.ops.length ? `已选 ${site.predFilters.ops.length} 位` : '可多选' }}</span>
+        </span>
+        <OpPicker
+          :model-value="site.predFilters.ops" :pool="site.predictionOpPool" :suggest="site.opSuggest"
+          placeholder="名字 / 全拼 / 首字母"
+          @update:model-value="site.setPredOps"
+        />
+      </div>
+      <button class="btn" type="button" @click="site.resetPredFilters()">重置筛选</button>
+      <div class="fresult">{{ predResult }}</div>
     </div>
 
     <!-- UP 历史一览 -->

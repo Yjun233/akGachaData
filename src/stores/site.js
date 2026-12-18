@@ -32,6 +32,13 @@ import { computeFirstUp } from '../lib/firstUp.js';
 import { computeUpHistory, typesWithoutShop } from '../lib/upHistory.js';
 import { bannerRows, emptyFilters, nextBannerSort, nextStatSort } from '../lib/banners.js';
 import {
+  emptyPredFilters,
+  loadPredictionFile,
+  predictionAsOf as predAsOf,
+  predictionProfessions as predProfessions,
+  predictionRows as predRows,
+} from '../lib/predictions.js';
+import {
   CROSS_SERVERS, buildCrossEntries, crossBounds, crossRows, emptyCrossFilters, nextCrossSort,
 } from '../lib/crossServer.js';
 import {
@@ -88,6 +95,15 @@ export const useSiteStore = defineStore('site', {
        `skins_<srv>.json` / `memoirs_<srv>.json` / `modules_<srv>.json`（**按服分文件**）。
        某服缺文件时它就是空对象 → UP 历史页只是不显示**对应的**标记，不报错。 */
     extrasByServer: {},
+    /* 每服的干员 UP 预测产物：`{ sc|en|tc: { meta, items } }`。
+       ⚠️ **不在首屏 `load()` 里取** —— 预测是每天重算的额外文件，且只有
+          `/predictions` 页要用；放首屏会拖慢（甚至拖挂）卡池等既有页面。
+          进入预测页时由 `loadPredictions()` 单独加载，失败只影响该页。
+       某服 404（没有预测文件）时值是 null —— 页面显示「暂无预测数据」。 */
+    predictionsByServer: {},
+    /** 每服的预测**正在加载** / **加载失败原因**（都按服记，切服不会串） */
+    predictLoading: {},
+    predictError: {},
     /* type → 大类：来自 constants.js（不再由 JSON 数据文件提供） */
     categories: BANNER_CATEGORIES,
     bannersByServer: {},
@@ -112,6 +128,9 @@ export const useSiteStore = defineStore('site', {
     refDate: '',                       // 参考日期，仅作用于统计页
     today: localToday(),               // 页面打开时的真实当天
     filters: emptyFilters(),
+    /* 干员 UP 预测页（`/predictions`）的筛选：星级（0 = 全部）/ 职业（空 = 全部）/ 干员（精确名）。
+       ⚠️ 干员名分服（`scName` 三服各一套）→ 切服务器时与统计页的高亮 / 置灰名单一样清空。 */
+    predFilters: emptyPredFilters(),
     firstUpRange: { from: '', to: '' }, // 首次UP间隔页：按首次日期筛（空 = 不限）
     firstUpPool: 'std',                // 卡池类型：std 标准寻访 | mid 中坚寻访（只看常驻中坚）
     firstUpMode: 'shop',               // 统计模式：shop 首次进店 | rotation 首次轮换
@@ -179,6 +198,41 @@ export const useSiteStore = defineStore('site', {
       tc: s.meta.cla?.tc?.generatedAt || '—',
     }),
     operatorCount: (s) => s.meta.operatorCount ?? Object.keys(s.operators).length,
+
+    /* ---------------- 干员 UP 预测（/predictions） ----------------
+       数据是**派生**的（资源仓库每天重算），所以不进 `banners` / 统计口径，
+       只在这里读出来给预测页；所有筛选都是界面状态，不持久化。 */
+
+    /** 当前服的预测产物 `{ meta, items }`；该服没有文件时为 null */
+    predictions: (s) => s.predictionsByServer[s.server] ?? null,
+
+    /** 预测基准日（`meta.asOf`；缺了退回 `metadata.predictions.asOf`）—— 文案都是相对它说的 */
+    predictionAsOf: (s) => predAsOf(s.predictionsByServer[s.server], s.meta),
+
+    /** 当前服预测是否正在加载（预测页显示「正在加载…」） */
+    predictionLoading: (s) => !!s.predictLoading[s.server],
+
+    /** 当前服的预测**是否已经请求过**（区分「还没开始取」与「取回来是 404 / 空」） */
+    predictionLoaded: (s) => Object.prototype.hasOwnProperty.call(s.predictionsByServer, s.server),
+
+    /** 当前服预测加载失败的原因（空串 = 没有失败） */
+    predictionError: (s) => s.predictError[s.server] || '',
+
+    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变） */
+    predictionTotal: (s) => Object.keys(s.predictionsByServer[s.server]?.items || {}).length,
+
+    /** 列表行（筛选 + 排序后的结果） */
+    predictionRows(s) {
+      return predRows(s.predictionsByServer[s.server], s.operators, s.predFilters);
+    },
+
+    /** 右栏「职业」筛选项（按全量算，不跟着其它筛选收窄，见 lib/predictions.js） */
+    predictionProfessions(s) {
+      return predProfessions(s.predictionsByServer[s.server], s.operators);
+    },
+
+    /** 右栏「干员」选择框的候选池 = 当前服预测里的全部干员名 */
+    predictionOpPool: (s) => Object.keys(s.predictionsByServer[s.server]?.items || {}),
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */
     publishedBanners(s) {
@@ -596,6 +650,7 @@ export const useSiteStore = defineStore('site', {
         /* 日期范围框初始就填上默认范围（否则只显示「年/月/日」）：
            卡池列表 = 本服完整跨度，UP 历史 / 首次UP间隔 = 到「今天」，见三个 fullXxxRange */
         this.filters = { ...emptyFilters(), ...this.fullBannerRange };
+        this.predFilters = emptyPredFilters();
         this.firstUpRange = { ...this.fullFirstUpRange };
         this.upRange = { ...this.fullUpRange };
         /* 跨服对比页的日期范围也初始成上下界 —— 漏了这条会变成「两个空日期框 + 全部 163 行」，
@@ -774,6 +829,9 @@ export const useSiteStore = defineStore('site', {
          ⚠️ 与 `upHideMid`（隐藏已属中坚的干员）不同 —— 那个是口径判断，切服保留。 */
       this.statHighlightOps = [];
       this.statHideOps = [];
+      /* 预测页的筛选同样按**干员名**存 → 换服清空（与上面两条同理）。
+         职业 / 星级虽然三服相同，但一起回默认最不容易让人误会「筛选还留着」。 */
+      this.predFilters = emptyPredFilters();
       /* ⚠️ `crossFilters` / `crossSort` **刻意不在这里重置** ——
          跨服卡池对比页三服并列、与 `server` 无关（2026-11-04 用户定），切服不该动它的筛选。 */
     },
@@ -943,6 +1001,60 @@ export const useSiteStore = defineStore('site', {
     /** 干员展示模式：简洁（名字）/ 图片（头像） */
     setAvatarMode(mode) {
       this.avatarMode = mode === 'image' ? 'image' : 'text';
+    },
+
+    /* ---------------- 干员 UP 预测：筛选 ----------------
+       三个筛选彼此**叠加**；空 = 不按该项筛（与全站其它多选筛选同一套语义）。 */
+
+    /** 星级：`0` 全部 / `6` 六星 / `5` 五星（其它值一律回「全部」） */
+    setPredRarity(n) {
+      const v = Number(n);
+      this.predFilters = { ...this.predFilters, rarity: v === 5 || v === 6 ? v : 0 };
+    },
+
+    setPredProfessions(list) {
+      this.predFilters = { ...this.predFilters, professions: Array.isArray(list) ? [...list] : [] };
+    },
+
+    /** 单个职业勾选 / 取消（空数组 = 全部职业） */
+    togglePredProfession(name) {
+      const set = new Set(this.predFilters.professions);
+      if (set.has(name)) set.delete(name);
+      else set.add(name);
+      this.setPredProfessions([...set]);
+    },
+
+    /** 干员筛选：存**精确干员名**（模糊匹配在 OpPicker 里完成） */
+    setPredOps(list) {
+      this.predFilters = { ...this.predFilters, ops: Array.isArray(list) ? [...list] : [] };
+    },
+
+    /** 重置预测页筛选（三个条件一起回默认） */
+    resetPredFilters() {
+      this.predFilters = emptyPredFilters();
+    },
+
+    /**
+     * **按需**加载某服的预测文件（只在进入 `/predictions` 时调用）。
+     *
+     * ⚠️ 刻意不放进 `load()`：预测是每天重算的额外数据，放首屏会让卡池页等它一起就绪，
+     *    网络慢 / 超时就直接拖住整个站。这里独立请求，失败只在该页显示错误 + 重试。
+     * ⚠️ 已加载过的服（含 404 的 null）直接复用；`force = true` 用于失败后重试。
+     */
+    async loadPredictions(id = this.server, { force = false } = {}) {
+      const srv = id;
+      const loaded = Object.prototype.hasOwnProperty.call(this.predictionsByServer, srv);
+      if (this.predictLoading[srv] || (!force && loaded)) return;
+      this.predictLoading = { ...this.predictLoading, [srv]: true };
+      this.predictError = { ...this.predictError, [srv]: '' };
+      try {
+        const data = await loadPredictionFile(srv, this.meta);
+        this.predictionsByServer = { ...this.predictionsByServer, [srv]: data };
+      } catch (err) {
+        this.predictError = { ...this.predictError, [srv]: err?.message || String(err) };
+      } finally {
+        this.predictLoading = { ...this.predictLoading, [srv]: false };
+      }
     },
 
     setRefDate(date) {

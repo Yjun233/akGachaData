@@ -1,6 +1,6 @@
 /**
- * Vue 渲染核对：用 Vite 的 SSR 加载 + Vue 服务端渲染把**六个页面**（卡池列表 / 跨服卡池对比 /
- * 出率提升记录 / 首次UP间隔·图表版 / 首次UP间隔·表格版 / UP 历史一览）真正渲染出来，
+ * Vue 渲染核对：用 Vite 的 SSR 加载 + Vue 服务端渲染把**七个页面**（卡池列表 / 跨服卡池对比 /
+ * 出率提升记录 / 首次UP间隔·图表版 / 首次UP间隔·表格版 / UP 历史一览 / 干员UP预测）真正渲染出来，
  * 再检查结构 / 数据是否与原型一致。
  *
  * 为什么不用无头浏览器：本机 Chrome / Edge 的无头模式起不来（见 akGachaDocs/site/开发文档.md 的
@@ -138,6 +138,7 @@ try {
         { path: '/first-up', name: 'firstUp', component: (await vite.ssrLoadModule('/src/views/FirstUpView.vue')).default },
         { path: '/first-up/table', name: 'firstUpTable', component: (await vite.ssrLoadModule('/src/views/FirstUpTableView.vue')).default },
         { path: '/up-history', name: 'upHistory', component: (await vite.ssrLoadModule('/src/views/UpHistoryView.vue')).default },
+        { path: '/predictions', name: 'predictions', component: (await vite.ssrLoadModule('/src/views/PredictionsView.vue')).default },
         { path: '/cross-server', name: 'crossServer', component: (await vite.ssrLoadModule('/src/views/CrossServerView.vue')).default },
         /* 跨服对比的图表版（2026-11-15 起是**另一条并列路由**，与 src/router/index.js 保持一致） */
         { path: '/cross-server/chart', name: 'crossServerChart', component: (await vite.ssrLoadModule('/src/views/CrossServerChartView.vue')).default },
@@ -148,8 +149,9 @@ try {
     app.use(router);
     const store = useSiteStore(pinia);
     await store.load();
-    /* 可选：渲染前改状态（用于验证「图片模式」「口径切换」等分支） */
-    if (typeof mutate === 'function') mutate(store);
+    /* 可选：渲染前改状态（用于验证「图片模式」「口径切换」等分支）。
+       ⚠️ 允许传 async（预测页要在渲染前 await 单独加载预测文件）。 */
+    if (typeof mutate === 'function') await mutate(store);
     router.push(routePath);
     await router.isReady();
     const html = await renderToString(app);
@@ -935,8 +937,8 @@ try {
     const fdSrc2 = fs.readFileSync(path.join(ROOT, 'src/components/FilterDrawer.vue'), 'utf8');
     const countIn = (src) => (src.match(/<OpPicker/g) || []).length;
     const suggestIn = (src) => (src.match(/:suggest=/g) || []).length;
-    check('默认候选：右栏 4 个 / 弹窗 3 个 OpPicker 全都接了 `:suggest`',
-      `${countIn(fdSrc2)}|${suggestIn(fdSrc2)}|${countIn(cbdSrc)}|${suggestIn(cbdSrc)}`, '4|4|3|3');
+    check('默认候选：右栏 5 个 / 弹窗 3 个 OpPicker 全都接了 `:suggest`',
+      `${countIn(fdSrc2)}|${suggestIn(fdSrc2)}|${countIn(cbdSrc)}|${suggestIn(cbdSrc)}`, '5|5|3|3');
   }
 
   /* 样式：置灰 = 屏蔽模式**原来**那一档 (#eceff4)；屏蔽模式后来加深到 #dde2ea 以便区分 */
@@ -3499,6 +3501,99 @@ try {
       [nextStatSort(undefined, 'name').dir,
         nextStatSort({ key: 'name', dir: 'asc' }, 'name').dir,
         nextStatSort({ key: 'upDays', dir: 'desc' }, 'upDays').dir].join('|'), 'asc|desc|asc');
+  }
+
+  /* ---------------- 干员 UP 预测（/predictions，2026-12-18） ----------------
+     预测文件**不在首屏加载**（见 `lib/predictions.js` 的 `loadPredictionFile`）——
+     渲染前在 mutate 里 await 一次，模拟「进入页面后单独取数」。
+     ⚠️ 数据条数随每日重算变化，期望值一律从 `store.predictions` 现算，不写死。 */
+  {
+    const pred = await renderRoute('/predictions', async (s) => { await s.loadPredictions('sc'); });
+    const ph = pred.html;
+    const payload = pred.store.predictions;
+    const items = payload?.items || {};
+
+    check('预测页：拿到当前服的预测产物（meta + items）',
+      !!payload && Object.keys(items).length === pred.store.predictionTotal, true);
+    check('预测页：左栏导航条目「干员UP预测」高亮',
+      clsHas(btnClass(ph, '干员UP预测'), 'navitem', 'active'), true);
+    check('预测页：中间列出全部干员（每人一张卡片）',
+      count(ph, /class="pred-op"/g), Object.keys(items).length);
+    check('预测页：标题旁写明预测基准日（meta.asOf）',
+      ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
+    check('预测页：弹窗默认不渲染（点开才出现）', count(ph, /class="cbd-mask"/g), 0);
+
+    const six = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setPredRarity(6);
+    });
+    check('预测页：星级筛选 = 六星',
+      count(six.html, /class="pred-op"/g),
+      Object.values(items).filter((x) => x.rarity === 6).length);
+    check('预测页：星级筛选项齐全（全部 / 六星 / 五星）',
+      /全部<\/button>.*六星<\/button>.*五星<\/button>/s.test(six.html), true);
+
+    const nurse = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setPredProfessions(['医疗']);
+    });
+    check('预测页：职业筛选（医疗）',
+      count(nurse.html, /class="pred-op"/g),
+      Object.keys(items).filter((n) => pred.store.operators[n]?.profession === '医疗').length);
+
+    const firstName = Object.keys(items)[0];
+    const one = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setPredOps([firstName]);
+    });
+    check('预测页：干员筛选（精确名 → 只留 1 位）',
+      count(one.html, /class="pred-op"/g), 1);
+    check('预测页：干员筛选命中的人出现在列表里',
+      one.html.includes(firstName), true);
+
+    /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」 */
+    const { default: PredictionDialog } = await vite.ssrLoadModule('/src/components/PredictionDialog.vue');
+    const limited = Object.values(items).find((x) => x.op_type === '限定干员' && !x.next_shop);
+    const lrow = {
+      name: limited.operator,
+      pred: limited,
+      op: pred.store.operators[limited.operator],
+      rarity: limited.rarity,
+      profession: pred.store.operators[limited.operator]?.profession || '',
+    };
+    const dialogHtml = await renderToString(createSSRApp(PredictionDialog, {
+      row: lrow, asOf: payload.meta.asOf, meta: payload.meta,
+    }));
+    check('预测弹窗：显示预测基准日（文案的参照点）',
+      dialogHtml.includes('预测基准日') && count(dialogHtml, new RegExp(payload.meta.asOf, 'g')) >= 2, true);
+    check('预测弹窗：六行字段齐全（上次/下次 UP、进店、甄选、迁入）',
+      ['上次 UP', '上次进店', '下次 UP', '下次进店', '下次中坚甄选', '迁入中坚']
+        .every((s) => dialogHtml.includes(s)), true);
+    check('预测弹窗：限定干员的空字段显示 `—`（不是空行）',
+      count(dialogHtml, /empty pred-row/g),
+      ['next_shop', 'next_cla', 'migrate'].filter((k) => !limited[k]).length);
+
+    /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
+    const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');
+    check('预测：全站版本号不含 predictions 的 asOf / modelVersion（不连累其它文件缓存）',
+      !/pred\.asOf/.test(loadSrc) && !/pred\.modelVersion/.test(loadSrc), true);
+    check('预测：首屏 loadData 不拉 predictions_*.json（不阻塞卡池等页面）',
+      !/getJSONOptional\(`predictions_/.test(loadSrc), true);
+
+    const { predictionVersion, loadPredictionFile } = await vite.ssrLoadModule('/src/lib/predictions.js');
+    check('预测：缓存版本号只由 asOf + modelVersion 组成',
+      predictionVersion(pred.store.meta), `${payload.meta.asOf}.${payload.meta.modelVersion}`);
+    check('预测：404 视为「该服暂无预测」（返回 null，不报错）',
+      await loadPredictionFile('__none__', pred.store.meta), null);
+
+    const { loadSiteData } = await vite.ssrLoadModule('/src/lib/loadData.js');
+    const seen = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => { seen.push(String(url)); return realFetch(url, opts); };
+    await loadSiteData();
+    globalThis.fetch = realFetch;
+    check('预测：真正跑一次首屏加载，全程没有 predictions_*.json 请求',
+      seen.filter((u) => /predictions_/.test(u)).length, 0);
   }
 
   /* ---------------- 自定义卡池：**加载时自动删除**被覆盖的自设 ----------------

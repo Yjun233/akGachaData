@@ -117,6 +117,17 @@ const avatarBase = useLocal
 
 export const dataUrl = (name) =>
   `${dataBase}data/${name}${dataVersion ? `?v=${dataVersion}` : ''}`;
+
+/**
+ * **预测文件**的地址：版本号单独传（`metadata.predictions` 的 asOf + modelVersion），
+ * **不跟全站 `dataVersion` 走**。
+ *
+ * 为什么必须分开：预测是**每天重算**的派生数据。若把它的日期拼进 `setDataVersion`，
+ * 全站每个数据文件（约 2.7 MB）都会每天换一次 URL、跟着重下；而预测只有进入
+ * 「干员UP预测」板块时才需要 —— 让它自己带版本号，就只影响那一份文件。
+ */
+export const predictionUrl = (name, version = '') =>
+  `${dataBase}data/${name}${version ? `?v=${version}` : ''}`;
 /**
  * 单个头像的地址。**优先用清单里这个干员自己的 sha**（URL 才会稳定、不随别人变），
  * 查不到（清单缺失 / 本地新增还没提交）再退回全局 `AVATARS_SHA`。

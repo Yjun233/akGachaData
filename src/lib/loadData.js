@@ -25,10 +25,12 @@
  *   metadata.cla              中坚系列的元信息（按服 `{ generatedAt, count }`），左栏展示用
  *   metadata.oth              其他寻访的元信息（同样按服），用于缓存版本号
  *   metadata.custom           网站自定义卡池的元信息（同样按服），用于缓存版本号
- *   metadata.predictions      干员 UP 预测的版本信息（`{ asOf, modelVersion }`），
- *                             同样进缓存版本号 —— 预测每天重算，「数据没动、只换了模型」
- *                             时也要让浏览器换文件（2026-12-18 加）
- *   predictions_<server>.json 干员 UP 预测的**产物**（每干员一条），当前站点暂未消费
+ *   metadata.predictions      干员 UP 预测的版本信息（`{ asOf, modelVersion }`）——
+ *                             **不进**全站缓存版本号；预测文件单独挂它做 `?v=`，
+ *                             免得「预测每天重算」把全站数据文件也带着每天重下
+ *   predictions_<server>.json 干员 UP 预测的**产物**（每干员一条），**不在首屏加载**：
+ *                             进入 `/predictions` 时由 `lib/predictions.js` 单独取，
+ *                             失败只是该页空态，不影响卡池等页面
  *
  * 另外还读**浏览器本地自设**的自定义卡池（`lib/customBanners.js`，不是 JSON 文件）——
  * 与 **正式数据 + 网站自定义卡池**去重后按服拆好交给 store；「进不进统计/图表」由 store 的
@@ -88,24 +90,20 @@ function unwrap(json, key) {
  *    中坚 / 其他寻访 / 网站自定义卡池各三个日期同理（都是单独文件、单独一条管线）。
  * 十二个全空（新仓库 / 脏数据）时返回空串 → `dataUrl` 不加 `?v=`，退化成以前的行为。
  *
- * ⚠️ 2026-12-18 追加 `metadata.predictions`（asOf + modelVersion）：预测是**每天重算**的
- *    派生数据，只靠上面那些数据日期做版本的话，「数据没动、只换了模型」时版本串不变，
- *    浏览器就会一直吃缓存里的旧预测。代价是 asOf 每天都变 ⇒ 版本串每天变一次，
- *    全站数据文件每天重新下载一遍（总量约 2.7 MB，可接受）。若将来嫌费流量，可以给预测
- *    单独挂一个子版本号（只让 predictions_*.json 每天换 URL，其余文件仍按数据日期缓存）。
+ * ⚠️ **刻意不含 `metadata.predictions`**：预测是每天重算的派生数据，把它拼进来会让
+ *    全站数据文件每天换一次 URL、跟着重下（约 2.7 MB）。预测文件在
+ *    `lib/predictions.js` 里**单独**挂 `?v=<asOf>.<modelVersion>`。
  */
 function versionOf(meta) {
   const strip = (s) => String(s || '').replace(/-/g, '');
   const cla = meta?.cla || {};
   const oth = meta?.oth || {};
   const cust = meta?.custom || {};
-  const pred = meta?.predictions || {};
   return [
     meta?.generatedAt, meta?.enGeneratedAt, meta?.tcGeneratedAt,
     cla.sc?.generatedAt, cla.en?.generatedAt, cla.tc?.generatedAt,
     oth.sc?.generatedAt, oth.en?.generatedAt, oth.tc?.generatedAt,
     cust.sc?.generatedAt, cust.en?.generatedAt, cust.tc?.generatedAt,
-    pred.asOf, pred.modelVersion,
   ].map(strip).filter(Boolean).join('.');
 }
 
