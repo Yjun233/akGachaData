@@ -1557,6 +1557,11 @@ for (const [modeName, set] of [['进店', fupShop], ['轮换', fupRot]]) {
     check(`${modeName}·${label}：组内只含 ${rarity} 星`, list.every((r) => r.rarity === rarity), true);
     check(`${modeName}·${label}：组内按首次日期升序`,
       list.every((r, i) => i === 0 || list[i - 1].firstDate <= r.firstDate), true);
+    /* 同一天首次上位时按实装日升序（用户 2026-12-18）—— 之前退化到按名字排，
+       实装更早的干员会被排到后面（国际服「隐德来希」2025-08-07 排在「死芒」2025-08-28 之后） */
+    check(`${modeName}·${label}：同一天首次上位的干员按实装日升序`,
+      list.every((r, i) => i === 0 || list[i - 1].firstDate !== r.firstDate
+        || (list[i - 1].baseDate || '9999-12-31') <= (r.baseDate || '9999-12-31')), true);
     check(`${modeName}·${label}：组内首位没有前序间隔`, list[0]?.gap === null, true);
     check(`${modeName}·${label}：其余位置 gap 均 ≥ 0`, list.slice(1).every((r) => r.gap >= 0), true);
     check(`${modeName}·${label}：每点的前一位就是同星级的前一个干员`,

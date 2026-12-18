@@ -38,6 +38,11 @@
  *     按实装排序时，后实装却更早进店的干员会算出负数）
  *   - `sinceRelease` 该干员首次日期 − 该干员自有实装日
  *
+ * ⚠️ **同一天时再按另一个日期排**（用户 2026-12-18 指定）：按首次日期排序时，同一天首次
+ *   进店 / 轮换的干员**按实装日升序**（早实装的在前）；按实装日期排序时对称地按首次日期。
+ *   名字只作最后兜底。之前只有「同键 → 按名字」两级，于是实装更早的「隐德来希」（2025-08-07）
+ *   被按拼音排到了「死芒」（2025-08-28）后面。
+ *
  * 注意：最初版本把六星五星混在一条序列里算间隔，会算出「夜莺距上一名德克萨斯 0 天」
  * 这种跨星级的假间隔 —— 已改为按星级分组，各自排序、各自算间隔。
  */
@@ -229,14 +234,20 @@ export function computeFirstUp({
 
   /**
    * 组内排序 + 逐点算出当前口径的取值。
-   * 同一天 / 同一基准日时按名字排序，保证顺序稳定。
+   * 排序三级：横轴口径的日期 → **另一个日期**（见文件头的「同一天时再按另一个日期排」）
+   * → 名字（只作兜底，保证顺序稳定）。
    */
   function buildSeries(list) {
     const sortKey = (r) => (axis === 'release' ? (r.baseDate || '9999-12-31') : r.firstDate);
+    /** 同一天的次级键：按首次日期排时比实装日，按实装日期排时比首次日期 */
+    const tieKey = (r) => (axis === 'release' ? r.firstDate : (r.baseDate || '9999-12-31'));
     const sorted = list.slice().sort((a, b) => {
       const ka = sortKey(a);
       const kb = sortKey(b);
       if (ka !== kb) return ka < kb ? -1 : 1;
+      const ta = tieKey(a);
+      const tb = tieKey(b);
+      if (ta !== tb) return ta < tb ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
 
