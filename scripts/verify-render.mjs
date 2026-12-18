@@ -3599,15 +3599,21 @@ try {
       },
     };
     const dialogHtml = await renderToString(createSSRApp(PredictionDialog, {
-      row: lrow, asOf: payload.meta.asOf, meta: payload.meta,
+      row: lrow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
     }));
     check('预测弹窗：显示预测基准日（文案的参照点）',
       dialogHtml.includes('预测基准日') && count(dialogHtml, new RegExp(payload.meta.asOf, 'g')) >= 2, true);
+    check('预测弹窗：注明服务器，且与预测基准日并排',
+      /国服 · 预测基准日/.test(dialogHtml), true);
     check('预测弹窗：六行字段齐全（上次/下次 UP、进店、甄选、迁入）',
       ['上次 UP', '上次进店', '下次 UP', '下次进店', '下次中坚甄选', '迁入中坚']
         .every((s) => dialogHtml.includes(s)), true);
     check('预测弹窗：空字段显示 `—`（不是空行）',
-      count(dialogHtml, /empty pred-row/g), 6);
+      count(dialogHtml, /class="is-blank pred-row"/g), 6);
+    /* 空值行的状态类**不能**叫 `empty`：那是全站空状态块（padding 26px + text-align:center），
+       撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
+    check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
+      /class="[^"]*empty/.test(dialogHtml), false);
 
     /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
     const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');

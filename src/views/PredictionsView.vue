@@ -3,7 +3,7 @@
  * 干员 UP 预测（`/predictions`）。
  *
  * 中间是**当前服全部干员**的卡片列表（数据 = `predictions_<srv>.json` 的 `items`，
- * **限定干员已剔除**），点某一位 → 弹出预测弹窗（六行文案 + 预测基准日）。
+ * **限定干员已剔除**），点某一位 → 弹出预测弹窗（服务器 + 预测基准日 + 六行文案）。
  * 右栏筛选（`FilterDrawer` 的 `pane-predictions`）：星级 / 职业 / 干员。
  *
  * 干员展示跟左栏「简洁 / 图片」模式（`site.avatarMode`）走：
@@ -26,6 +26,16 @@ const payload = computed(() => site.predictions);
 const rows = computed(() => site.predictionRows);
 const total = computed(() => site.predictionTotal);
 const asOf = computed(() => site.predictionAsOf);
+
+/**
+ * 当前服的**显示名**（国服 / 国际服 / 繁中服）—— 弹窗里与预测基准日并排显示。
+ * 用**产物自己的 `meta.server`**（预测文件按服分份），查不到就退回当前选中的服；
+ * 标签取自站点 `metadata.servers`，与左栏下拉、自设卡池弹窗同一份文案。
+ */
+const serverLabel = computed(() => {
+  const id = payload.value?.meta?.server || site.server;
+  return site.servers.find((x) => x.id === id)?.label || id;
+});
 
 /** 图片模式（false = 简洁模式：头像位换首字占位） */
 const isImage = computed(() => site.avatarMode === 'image');
@@ -80,6 +90,7 @@ watch(() => site.server, (id) => {
 
     <PredictionDialog
       v-if="opened" :row="opened" :as-of="asOf" :meta="payload?.meta || {}" :image="isImage"
+      :server-label="serverLabel"
       @close="opened = null"
     />
   </div>

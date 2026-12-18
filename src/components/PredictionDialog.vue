@@ -7,12 +7,17 @@
  *   · `asOf` = 预测基准日（`meta.asOf`）—— **必须显示**，因为文案里的「近几期内」
  *              都是相对这一天说的
  *   · `image`= 是否图片模式（头像）；**简洁模式显示名字首字**，与列表卡片一致
+ *   · `serverLabel` = 当前服的显示名（国服 / 国际服 / 繁中服）—— 与**预测基准日**并排显示，
+ *              因为不同服的发布日期、进度都不一样，只说「基准日」会让人分不清是哪一服
  *
  * ⚠️ 字段值可能是**空串**（模型没有该预测），统一显示成 `—`，不要拼进句子里。
+ * ⚠️ 空值行的状态类叫 `is-blank`，**不能**用 `empty` —— `empty` 是全站「空状态」块的样式
+ *    （`main.css` 的 `.empty{padding:26px;text-align:center;…}`），挂到行上会把文字居中、
+ *    行首缩进去（2026-12-19 用户报的就是这个）。
  * ⚠️ 刻意**不 import store**：弹窗只吃 props，`verify-render` 可以裸 SSR 它
- *    （与 `CrossServerUpDialog` 同一做法）—— 所以 `image` 由外面传进来，不在这里读。
+ *    （与 `CrossServerUpDialog` 同一做法）—— 所以 `image` / `serverLabel` 都由外面传进来。
  */
-import { onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import AvatarImg from './AvatarImg.vue';
 import { nameInitial } from '../lib/avatars.js';
 import { PRED_FIELD_ROWS, predTypeClass } from '../lib/predictions.js';
@@ -26,11 +31,16 @@ const props = defineProps({
   meta: { type: Object, default: () => ({}) },
   /** 图片模式（`false` = 简洁模式：头像位换名字首字） */
   image: { type: Boolean, default: false },
+  /** 当前服的显示名（国服 / 国际服 / 繁中服，取自站点 `metadata.servers`；空 = 不显示） */
+  serverLabel: { type: String, default: '' },
 });
 const emit = defineEmits(['close']);
 
 /** 空串 → `—`（`.trim()` 也挡住只有空白的脏数据） */
 const textOf = (key) => String(props.row?.pred?.[key] ?? '').trim() || '—';
+
+/** 「国服 · 」前缀（没有服务器名时为空）—— 拼在预测基准日前面，两件事一起看 */
+const serverPrefix = computed(() => (props.serverLabel ? `${props.serverLabel} · ` : ''));
 
 /** Esc 关窗 —— 挂在 window 上，不依赖哪个元素有焦点 */
 function onKey(e) {
@@ -56,7 +66,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="badge cat" :class="predTypeClass(row.pred.op_type)">{{ row.pred.op_type || '—' }}</span>
         <span class="pred-meta-tag">★{{ row.rarity }}</span>
         <span class="pred-meta-tag">{{ row.profession || '—' }}</span>
-        <span class="pred-asof">预测基准日 <b>{{ asOf || '—' }}</b></span>
+        <span class="pred-asof">{{ serverPrefix }}预测基准日 <b>{{ asOf || '—' }}</b></span>
       </div>
 
       <p class="pred-note">
@@ -67,7 +77,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="pred-rows">
         <div
           v-for="f in PRED_FIELD_ROWS" :key="f.key" class="pred-row"
-          :class="{ empty: textOf(f.key) === '—' }"
+          :class="{ 'is-blank': textOf(f.key) === '—' }"
         >
           <span class="k">{{ f.label }}</span>
           <span class="v">{{ textOf(f.key) }}</span>
