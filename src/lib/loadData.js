@@ -19,8 +19,9 @@
  *                              —— 来自官方解包数据，单独一个文件，加载后合并进上面那份
  *   banners_oth_<server>.json  其他寻访（联动 / 跨年欢庆，**可选**）
  *                              —— 同样来自官方解包数据，**不填干员**，加载后合并
- *   banners_custom_<server>.json  **网站自定义卡池**（**可选**；资源仓库每天 22:53 从金山表格同步）
- *                              —— 单独的「中间优先级」一层，见下面的说明
+ *   banners_custom_<server>.json  **网站自定义卡池**（资源仓库每天 22:53 从金山表格同步）
+ *                              —— 单独的「中间优先级」一层，见下面的说明；
+ *                              2026-12-18 起**总是**产出（空数据也是一个空壳文件）
  *   metadata.cla              中坚系列的元信息（按服 `{ generatedAt, count }`），左栏展示用
  *   metadata.oth              其他寻访的元信息（同样按服），用于缓存版本号
  *   metadata.custom           网站自定义卡池的元信息（同样按服），用于缓存版本号
@@ -196,15 +197,21 @@ export async function loadSiteData() {
     /* ⭐ **网站自定义卡池**（2026-12-17 加）：`banners_custom_<srv>.json`，由资源仓库每天
        22:53 的工作流从金山表格读入。它是**中间优先级**：
        **正式数据 > 网站自定义卡池 > 本地自定义卡池**（用户 2026-12-17 定）。
-       ⚠️ 与中坚 / 其他寻访一样**可选**：线上还没产出这个文件时不能整站失败。
+       ⚠️ 2026-12-18 起资源仓库**总是**产出这三份文件：没有卡池的服也是一个
+          `{ generatedAt, source, banners: {} }` 空壳（口径同 `banners_cla_*` / `banners_oth_*`）。
+          所以「读不到文件」只可能是线上 CDN 还是旧快照 —— 仍然不能整站失败；
+          但**不要**给它兜一个 `{ generatedAt: null, count: 0 }`：那会把「文件不存在」
+          伪装成「这一层有 0 条」，排查时正好反过来误导人。
        ⚠️ 文件里的条目自带 `custom: true`，但这里再兜一次（手工写的 JSON 可能漏了）。 */
     const rawSiteCustom = await getJSONOptional(`banners_custom_${s.id}.json`);
-    const siteCustomMap = unwrap(rawSiteCustom, 'banners') || {};
-    siteCustomByServer[s.id] = toBannerList(siteCustomMap).map((b) => ({ ...b, custom: true }));
-    siteCustomFromFile[s.id] = {
-      generatedAt: rawSiteCustom?.generatedAt ?? null,
-      count: Object.keys(siteCustomMap).length,
-    };
+    if (rawSiteCustom) {
+      const siteCustomMap = unwrap(rawSiteCustom, 'banners') || {};
+      siteCustomByServer[s.id] = toBannerList(siteCustomMap).map((b) => ({ ...b, custom: true }));
+      siteCustomFromFile[s.id] = {
+        generatedAt: rawSiteCustom.generatedAt ?? null,
+        count: Object.keys(siteCustomMap).length,
+      };
+    }
     /* extras 也**按服**读（`skins_en.json` / `memoirs_tc.json` …），三份都可选。 */
     const [rawSkins, rawMemoirs, rawModules] = await Promise.all([
       getJSONOptional(`skins_${s.id}.json`),

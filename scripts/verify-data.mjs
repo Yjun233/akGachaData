@@ -71,7 +71,11 @@ const othCountOf = (srv) => {
     return 0;
   }
 };
-/** 「网站自定义卡池」条数（`banners_custom_<server>.json`，**可选**文件） */
+/**
+ * 「网站自定义卡池」条数（`banners_custom_<server>.json`）。
+ * ⚠️ 2026-12-18 起资源仓库**总是**产出这三份（空数据也是 `{generatedAt, source, banners:{}}` 空壳）；
+ *    这里仍容忍缺失，只是「缺了就当 0 条」，由下面的外壳校验负责把「文件不存在」报出来。
+ */
 const customCountOf = (srv) => {
   try {
     return Object.keys(read(`banners_custom_${srv}.json`).banners || {}).length;
@@ -947,6 +951,24 @@ for (const srv of ['sc', 'en', 'tc']) {
   if (cust) {
     check(`metadata.custom.${srv}.count = banners_custom_${srv}.json 条数`, cust.count, customCountOf(srv));
   }
+}
+
+/* 网站自定义卡池的**文件外壳**（2026-12-18 起资源仓库总是产出这三份，没有卡池的服也写空壳）——
+   钉住结构，防止退回「表里没数据就不写文件」那套（当时 `banners_custom_*.json` 整个不存在，
+   站点与外部脚本只能靠「文件在不在」猜这一层有没有跑）。 */
+for (const srv of ['sc', 'en', 'tc']) {
+  let f = null;
+  try {
+    f = read(`banners_custom_${srv}.json`);
+  } catch {
+    /* 缺失 → 下面的 check 会失败 */
+  }
+  check(`banners_custom_${srv}.json 存在，外层是 {generatedAt, source, banners}（空壳也合格）`,
+    Boolean(f)
+      && /^\d{4}-\d{2}-\d{2}$/.test(String(f.generatedAt || ''))
+      && typeof f.source === 'string' && f.source.length > 0
+      && Boolean(f.banners) && typeof f.banners === 'object' && !Array.isArray(f.banners),
+    true);
 }
 
 /* ---------------- 卡池的三个名字字段（name / scName / enName） ----------------

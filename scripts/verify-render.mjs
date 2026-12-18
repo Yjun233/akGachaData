@@ -176,7 +176,12 @@ try {
   };
   const claCount = (srv) => extraCount('banners_cla', srv);
   const othCount = (srv) => extraCount('banners_oth', srv);
-  const BANNER_N = META.servers.find((x) => x.id === 'sc').bannerCount + claCount('sc') + othCount('sc');
+  /* 网站自定义卡池（2026-12-18 起资源仓库**总是**产出这三份）—— 卡池列表 / 左栏计数 / `banners`
+     都是「已公布 + 自定义」，所以期望值必须把它加进来。此前这三份文件不存在，期望值恰好对得上；
+     一旦有数据（甚至只有空壳）不加就会差出条数。 */
+  const customCount = (srv) => extraCount('banners_custom', srv);
+  const BANNER_N = META.servers.find((x) => x.id === 'sc').bannerCount
+    + claCount('sc') + othCount('sc') + customCount('sc');
   /* 干员总数从 metadata 派生（**不写死** —— 会随新干员入库增长；头像数应与它一致） */
   const OP_N = META.operatorCount;
   const SNAP = META.generatedAt;
@@ -190,7 +195,8 @@ try {
   const visibleOf = (store) => store.banners.filter((b) => b.startDate <= TODAY).length;
 
   check('数据层加载成功', banners.store.error, '');
-  check('卡池总数 = metadata.bannerCount', banners.store.banners.length, BANNER_N);
+  check('卡池总数 = metadata.bannerCount + 中坚 + 其他寻访 + 网站自定义',
+    banners.store.banners.length, BANNER_N);
   check('干员总数', banners.store.operatorCount, OP_N);
   check('默认服务器', banners.store.server, 'sc');
   check('参考日期初始值 = 打开页面的当天', banners.store.refDate, TODAY);
@@ -2551,9 +2557,9 @@ try {
   if (EN?.available) {
     const enHome = await renderRoute('/', (s) => s.setServer('en'));
     check('国际服：当前服务器切到 en', enHome.store.server, 'en');
-    check('国际服：卡池行数 = metadata.en.bannerCount + 中坚条数 + 其他寻访条数',
+    check('国际服：卡池行数 = metadata.en.bannerCount + 中坚条数 + 其他寻访条数 + 网站自定义条数',
       count(enHome.html.slice(enHome.html.indexOf('<tbody>'), enHome.html.indexOf('</tbody>')), /<tr[\s>]/g),
-      EN.bannerCount + claCount('en') + othCount('en'));
+      EN.bannerCount + claCount('en') + othCount('en') + customCount('en'));
     /* ⚠️ 国际服卡池的 `name` 现在也是**国服中文名**（英文名挪到 `enName`、本站暂不展示），
        所以这里不能再断言「渲染出英文卡池名」。 */
     check('国际服：卡池名已是国服中文名（只有 scName，`name` 已删）',
