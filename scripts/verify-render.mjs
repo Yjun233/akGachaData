@@ -3514,23 +3514,23 @@ try {
     const items = payload?.items || {};
 
     check('预测页：拿到当前服的预测产物（meta + items）',
-      !!payload && Object.keys(items).length === pred.store.predictionTotal, true);
+      !!payload && pred.store.predictionTotal > 0, true);
     check('预测页：左栏导航条目「干员UP预测」高亮',
       clsHas(btnClass(ph, '干员UP预测'), 'navitem', 'active'), true);
     check('预测页：中间列出全部干员（每人一张卡片）',
-      count(ph, /class="pred-op"/g), Object.keys(items).length);
+      count(ph, /class="pred-op"/g), pred.store.predictionTotal);
     check('预测产物：限定干员已剔除（入库就没有，页面也不显示）',
       Object.entries(items).every(([n, x]) => !pred.store.operators[n]?.isLimited
         && x.op_type !== '限定干员'), true);
     /* 简洁模式（默认）不显示头像，头像位换成名字首字（2026-12-19 用户要求） */
     check('预测页：简洁模式不显示头像，头像位是名字首字',
-      count(ph, /class="pred-init"/g) === Object.keys(items).length && !/pred-av/.test(ph), true);
+      count(ph, /class="pred-init"/g) === pred.store.predictionTotal && !/pred-av/.test(ph), true);
     const pic = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
       s.setAvatarMode('image');
     });
     check('预测页：图片模式仍显示头像（不出现首字占位）',
-      count(pic.html, /class="pred-av avt-real"/g) === Object.keys(items).length
+      count(pic.html, /class="pred-av avt-real"/g) === pred.store.predictionTotal
         && !pic.html.includes('pred-init'), true);
     check('预测页：标题旁写明预测基准日（meta.asOf）',
       ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
@@ -3556,13 +3556,39 @@ try {
     check('预测页：排序 = 实装日 → 星级（6 先 5）→ 职业固定序 → 拼音',
       sorted.every((r, i) => !i || cmp(sorted[i - 1], r) <= 0), true);
 
+    /* 外服：**该服当日还没实装**的干员不显示（2026-12-19 用户要求）。
+       国际服里两种都要挡住：实装日还没到（如 2027-01-11）、以及根本没排期（`null`）；
+       实装日不再回退国服日期，所以「只有国服日期」的人也不该出现。 */
+    const limitedCount = Object.entries(items)
+      .filter(([n, x]) => pred.store.operators[n]?.isLimited || x.op_type === '限定干员').length;
+    check('预测页（国服）：国服都实装了，条数 = 产物 − 限定',
+      pred.store.predictionRows.length, Object.keys(items).length - limitedCount);
+
+    const enPage = await renderRoute('/predictions', async (s) => {
+      s.setServer('en');
+      await s.loadPredictions('en');
+    });
+    const enStore = enPage.store;
+    const enRows = enStore.predictionRows;
+    check('预测页（国际服）：不显示未实装干员（无实装日或晚于今天）',
+      enRows.length > 0 && enRows.every((r) => {
+        const d = enStore.operators[r.name]?.enReleaseDate;
+        return !!d && d <= enStore.today;
+      }), true);
+    check('预测页（国际服）：实装日不回退国服日期（只剩国服日期的人不显示）',
+      enRows.every((r) => !!enStore.operators[r.name]?.enReleaseDate), true);
+    check('预测页（国际服）：列表条数与卡片同口径',
+      count(enPage.html, /class="pred-op"/g), enStore.predictionTotal);
+    check('预测页（国际服）：确实比国服少人（未实装的被挡住了）',
+      enStore.predictionTotal < pred.store.predictionTotal, true);
+
     const six = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
       s.setPredRarity(6);
     });
     check('预测页：星级筛选 = 六星',
       count(six.html, /class="pred-op"/g),
-      Object.values(items).filter((x) => x.rarity === 6).length);
+      pred.store.predictionOpPool.filter((n) => items[n]?.rarity === 6).length);
     check('预测页：星级筛选项齐全（全部 / 六星 / 五星）',
       /全部<\/button>.*六星<\/button>.*五星<\/button>/s.test(six.html), true);
 
@@ -3572,7 +3598,7 @@ try {
     });
     check('预测页：职业筛选（医疗）',
       count(nurse.html, /class="pred-op"/g),
-      Object.keys(items).filter((n) => pred.store.operators[n]?.profession === '医疗').length);
+      pred.store.predictionOpPool.filter((n) => pred.store.operators[n]?.profession === '医疗').length);
 
     const firstName = pred.store.predictionRows[0].name;
     const one = await renderRoute('/predictions', async (s) => {
