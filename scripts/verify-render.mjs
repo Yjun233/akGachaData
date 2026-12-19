@@ -3686,6 +3686,10 @@ try {
        撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
     check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
       /class="[^"]*empty/.test(dialogHtml), false);
+    /* 底部免责：按截图放在脚注**同一行末尾**（「模型版本 … · 预测生成 …」之后） */
+    check('预测弹窗：底部同一行末尾有「预测仅供参考，请以官方为准」',
+      /<span class="pred-disclaimer">预测仅供参考，请以官方为准<\/span>/.test(dialogHtml)
+        && dialogHtml.indexOf('预测生成') < dialogHtml.indexOf('预测仅供参考'), true);
     /* 限定干员（2026-12-19 恢复入库）的**真实样本**：卡片能点开、三条时点是空串 → 弹窗显示 `—` */
     const limRow = pred.store.predictionRows.find((r) => r.op?.isLimited);
     const limHtml = limRow
@@ -3696,6 +3700,11 @@ try {
     check('预测弹窗（限定干员）：三条时点为空 → 照常显示 `—`（不算加载失败 / 空行）',
       !!limRow && ['next_shop', 'next_cla', 'migrate'].every((k) => !limRow.pred[k])
         && count(limHtml, /class="is-blank pred-row"/g) === 3, true);
+    /* 实装日：本服已实装 → 直接给本服日期；外服没实装 → 国服日期 + 注明「国服」 */
+    check('预测弹窗：显示实装日期（与基准日同一行的字段样式）',
+      !!limRow && limRow.released
+        && limHtml.includes(`class="pred-meta-tag pred-release">实装 ${limRow.release}`)
+        && !limHtml.includes('国服实装'), true);
     /* 未实装干员（2026-12-19 放开显示）：弹窗照常打开，`next_up` 就是模型给的推算文案 */
     const unrelRow = enUnrel.find((r) => (r.pred.next_up || '').includes('尚未实装'));
     const unrelHtml = unrelRow
@@ -3707,6 +3716,12 @@ try {
     check('预测弹窗（未实装干员）：照常显示「尚未实装（预计 … 实装）」推算文案',
       !!unrelRow && unrelHtml.includes('尚未实装') && unrelHtml.includes('下次 UP')
         && /尚未实装（预计[^）]*实装）/.test(unrelHtml), true);
+    /* 外服未实装 → 实装日期那格必须换成国服日期并注明，否则看着像国际服已经上线 */
+    check('预测弹窗（外服未实装）：实装日期显示国服日期并注明「国服」',
+      !!unrelRow && unrelRow.released === false
+        && unrelHtml.includes(`class="pred-meta-tag pred-release">国服实装 ${scRelOfEn(unrelRow)}`)
+        && scRelOfEn(unrelRow) !== ''
+        && !unrelHtml.includes(`>实装 ${scRelOfEn(unrelRow)}<`), true);
 
     /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
     const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');

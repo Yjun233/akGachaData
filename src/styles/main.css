@@ -1503,6 +1503,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-row.is-blank .v{color:#b6c2d1}
 .pred-foot{font-size:11.5px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px}
 .pred-foot b{color:var(--blue-700)}
+/* 弹窗底部免责（跟脚注同一行、同一档次要文字，只留一点间距） */
+.pred-disclaimer{margin-left:10px}
 
 @media (max-width:640px){
   .pred-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));padding:12px}

@@ -9,6 +9,9 @@
  *   · `image`= 是否图片模式（头像）；**简洁模式显示名字首字**，与列表卡片一致
  *   · `serverLabel` = 当前服的显示名（国服 / 国际服 / 繁中服）—— 与**预测基准日**并排显示，
  *              因为不同服的发布日期、进度都不一样，只说「基准日」会让人分不清是哪一服
+ *   · 头部第二行（徽章 / 星级 / 职业那一行）还带**实装日期**：本服已实装 → 本服日期；
+ *     外服未实装 → 国服日期并注明（见 `releaseText`），免得看着像本服已上线
+ *   · 脚注行末尾带一句免责「预测仅供参考，请以官方为准」（位置按 2026-12-19 的截图）
  *
  * ⚠️ 字段值可能是**空串**（模型没有该预测），统一显示成 `—`，不要拼进句子里。
  * ⚠️ 空值行的状态类叫 `is-blank`，**不能**用 `empty` —— `empty` 是全站「空状态」块的样式
@@ -42,6 +45,17 @@ const textOf = (key) => String(props.row?.pred?.[key] ?? '').trim() || '—';
 /** 「国服 · 」前缀（没有服务器名时为空）—— 拼在预测基准日前面，两件事一起看 */
 const serverPrefix = computed(() => (props.serverLabel ? `${props.serverLabel} · ` : ''));
 
+/**
+ * 实装日文案：该服**已实装** → 直接给本服日期；**未实装**（该服日期为空或晚于今天）
+ * → 改用国服日期并注明「国服」，否则外服会看着像已经上线了（2026-12-19 用户要求）。
+ * `row.released` / `row.release` / `row.scRelease` 都由 `predictionRows()` 算好。
+ */
+const releaseText = computed(() => {
+  const r = props.row || {};
+  if (r.released) return `实装 ${r.release || '—'}`;
+  return `国服实装 ${r.scRelease || '—'}`;
+});
+
 /** Esc 关窗 —— 挂在 window 上，不依赖哪个元素有焦点 */
 function onKey(e) {
   if (e.key === 'Escape') emit('close');
@@ -66,6 +80,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="badge cat" :class="predTypeClass(row.pred.op_type)">{{ row.pred.op_type || '—' }}</span>
         <span class="pred-meta-tag">★{{ row.rarity }}</span>
         <span class="pred-meta-tag">{{ row.profession || '—' }}</span>
+        <span class="pred-meta-tag pred-release">{{ releaseText }}</span>
         <span class="pred-asof">{{ serverPrefix }}预测基准日 <b>{{ asOf || '—' }}</b></span>
       </div>
 
@@ -87,6 +102,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="pred-foot">
         模型版本 <b>{{ meta.modelVersion || '—' }}</b>
         · 预测生成 {{ meta.dataGeneratedAt || '—' }}
+        <!-- 免责：按截图放在这一行末尾（同一行，跟模型版本同档次要文字） -->
+        <span class="pred-disclaimer">预测仅供参考，请以官方为准</span>
       </div>
     </div>
   </div>
