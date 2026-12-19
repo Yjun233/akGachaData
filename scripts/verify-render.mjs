@@ -3519,9 +3519,19 @@ try {
       clsHas(btnClass(ph, '干员UP预测'), 'navitem', 'active'), true);
     check('预测页：中间列出全部干员（每人一张卡片）',
       count(ph, /class="pred-op"/g), pred.store.predictionTotal);
-    check('预测产物：限定干员已剔除（入库就没有，页面也不显示）',
-      Object.entries(items).every(([n, x]) => !pred.store.operators[n]?.isLimited
-        && x.op_type !== '限定干员'), true);
+    /* 限定干员**照常显示**（2026-12-19 用户恢复）：产物里有、列表里也有、卡片带「限定干员」徽章，
+       只是三条时点为空（弹窗显示 `—`，见后面的弹窗断言）。 */
+    const limitedNames = Object.keys(items)
+      .filter((n) => pred.store.operators[n]?.isLimited || items[n].op_type === '限定干员');
+    check('预测产物：限定干员已重新入库（数量与干员表一致）',
+      limitedNames.length,
+      Object.values(pred.store.operators).filter((o) => o.isLimited && items[o.scName]).length);
+    check('预测页：限定干员出现在列表里（卡片 + 限定徽章）',
+      limitedNames.length > 0
+        && limitedNames.every((n) => ph.includes(`>${n}</span>`))
+        && count(ph, /class="c-lim badge cat pred-op-type"/g) >= limitedNames.length, true);
+    check('预测页：限定干员的总数 / 候选池里也有（不按 isLimited 筛）',
+      limitedNames.every((n) => pred.store.predictionOpPool.includes(n)), true);
     /* 简洁模式（默认）不显示头像，头像位换成名字首字（2026-12-19 用户要求） */
     check('预测页：简洁模式不显示头像，头像位是名字首字',
       count(ph, /class="pred-init"/g) === pred.store.predictionTotal && !/pred-av/.test(ph), true);
@@ -3559,10 +3569,8 @@ try {
     /* 外服：**该服当日还没实装**的干员不显示（2026-12-19 用户要求）。
        国际服里两种都要挡住：实装日还没到（如 2027-01-11）、以及根本没排期（`null`）；
        实装日不再回退国服日期，所以「只有国服日期」的人也不该出现。 */
-    const limitedCount = Object.entries(items)
-      .filter(([n, x]) => pred.store.operators[n]?.isLimited || x.op_type === '限定干员').length;
-    check('预测页（国服）：国服都实装了，条数 = 产物 − 限定',
-      pred.store.predictionRows.length, Object.keys(items).length - limitedCount);
+    check('预测页（国服）：国服都实装了，条数 = 产物条数（限定也在内）',
+      pred.store.predictionRows.length, Object.keys(items).length);
 
     const enPage = await renderRoute('/predictions', async (s) => {
       s.setServer('en');
@@ -3611,8 +3619,8 @@ try {
       one.html.includes(firstName), true);
 
     /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」。
-       ⚠️ 限定干员 2026-12-19 起**不入库**（旧夹具取不到了），这里用**人造空字段**当夹具：
-          要守的是「空串 → `—`」这个显示口径，跟是谁无关。 */
+       ⚠️ 这里仍用**人造全空字段**当夹具（六行全空，断言最全）；真实数据里的空值样本见下一段
+          「限定干员」那条 —— 限定干员 2026-12-19 起**重新入库**，三条时点天然是空串。 */
     const { default: PredictionDialog } = await vite.ssrLoadModule('/src/components/PredictionDialog.vue');
     const lrow = {
       name: '夹具',
@@ -3640,6 +3648,16 @@ try {
        撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
     check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
       /class="[^"]*empty/.test(dialogHtml), false);
+    /* 限定干员（2026-12-19 恢复入库）的**真实样本**：卡片能点开、三条时点是空串 → 弹窗显示 `—` */
+    const limRow = pred.store.predictionRows.find((r) => r.op?.isLimited);
+    const limHtml = limRow
+      ? await renderToString(createSSRApp(PredictionDialog, {
+        row: limRow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
+      }))
+      : '';
+    check('预测弹窗（限定干员）：三条时点为空 → 照常显示 `—`（不算加载失败 / 空行）',
+      !!limRow && ['next_shop', 'next_cla', 'migrate'].every((k) => !limRow.pred[k])
+        && count(limHtml, /class="is-blank pred-row"/g) === 3, true);
 
     /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
     const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');

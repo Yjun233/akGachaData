@@ -220,7 +220,7 @@ export const useSiteStore = defineStore('site', {
     predictionError: (s) => s.predictError[s.server] || '',
 
     /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 限定干员已剔除 */
-    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 限定 + 该服未实装已剔除 */
+    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 只剔该服未实装的 */
     predictionTotal: (s) => predNames(s.predictionsByServer[s.server], s.operators,
       s.server, s.today).length,
 

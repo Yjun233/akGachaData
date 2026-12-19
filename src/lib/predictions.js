@@ -14,8 +14,8 @@
  *    页面必须把那个日期显示出来；
  *  - 列表默认按 **实装日（升序）→ 星级（6 星先、5 星后）→ 职业固定序 → 拼音**，
  *    切筛选不会让同一批人乱跳（用户 2026-12-19 定，见 `PRED_SORT_PROFESSION_ORDER`）；
- *  - **限定干员不进列表**：资源仓库的产物已经剔掉（`run_predictions.py`），
- *    这里再兜一层 —— 万一吃到旧产物 / 单条脏数据，页面也不会多出限定卡片；
+ *  - **限定干员照常显示**（2026-12-19 用户恢复）：产物里本来就有他们，卡片照常出；
+ *    他们只是三条时点（`next_shop` / `next_cla` / `migrate`）为空，弹窗显示 `—`；
  *  - **该服当日还没实装的干员不进列表**（2026-12-19 用户定）：判据是**该服自己的**实装日
  *    （`isReleased()`），**不回退**国服日期 —— 回退会让外服「还没上线的人」混进来、
  *    还顶掉别人在末尾的位置。总数 / 候选池 / 职业计数用同一口径。
@@ -57,13 +57,8 @@ export function isReleased(release, today) {
   return !!release && !!today && release <= today;
 }
 
-/** 该条预测是否属于**限定干员**（干员表的 `isLimited`，或模型输出的 `op_type` 任一命中） */
-export function isLimitedPred(pred, op) {
-  return op?.isLimited === true || pred?.op_type === '限定干员';
-}
-
 /**
- * 产物里**参与展示**的干员名：已剔除**限定干员**和**该服当日还没实装**的。
+ * 产物里**参与展示**的干员名：只剔除**该服当日还没实装**的（限定干员照常在内）。
  * 页面上的总数 / 筛选候选池 / 列表都走它，保证「分母」与「列表」同一口径。
  *
  * @param {object|null} payload          `{ meta, items }`
@@ -73,10 +68,7 @@ export function isLimitedPred(pred, op) {
  */
 export function predictionNames(payload, operatorByName, server = 'sc', today = '') {
   return Object.entries(payload?.items || {})
-    .filter(([name, pred]) => {
-      const op = operatorByName?.[name];
-      return !isLimitedPred(pred, op) && isReleased(opReleaseDate(op, server), today);
-    })
+    .filter(([name]) => isReleased(opReleaseDate(operatorByName?.[name], server), today))
     .map(([name]) => name);
 }
 
@@ -121,7 +113,7 @@ const profRank = (p) => {
 /**
  * 当前服的预测条目 → 列表行（已按固定口径过滤 + 排序）。
  *
- * 过滤：限定干员、**该服当日还没实装**的干员都不进来（见 `predictionNames()`）。
+ * 过滤：**该服当日还没实装**的干员不进来（见 `predictionNames()`；限定干员照常在内）。
  * 排序（用户 2026-12-19 定）：**实装日升序** → **星级降序**（6 先 5）→
  * **职业固定序**（先锋 重装 狙击 术师 医疗 辅助 特种 近卫）→ **拼音**升序。
  * 进来的人实装日都非空，所以「实装日」这一级可以直接比字符串。
@@ -143,7 +135,6 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
   for (const [name, pred] of Object.entries(items)) {
     if (ops.size && !ops.has(name)) continue;
     const op = operatorByName?.[name] || null;
-    if (isLimitedPred(pred, op)) continue;      // 限定干员不入列表（产物里本就不该有）
     const release = opReleaseDate(op, server);
     if (!isReleased(release, today)) continue;  // 该服还没实装（无日期 / 晚于今天）
     const r = pred?.rarity ?? op?.rarity ?? 0;
