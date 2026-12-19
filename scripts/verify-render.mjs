@@ -3559,18 +3559,27 @@ try {
       return i < 0 ? profRank.length : i;
     };
     const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
-    /* 组内日期键：已实装用**本服**实装日，未实装用**国服**实装日（两组先分组，绝不混比） */
+    /* 组内日期键：已实装用**本服**实装日，未实装用**国服**实装日（两组先分组，绝不混比）
+       同一实装日里限定在前、再星级 → 职业 → 拼音。 */
     const dateKey = (r) => (relGroup(r) === 0 ? relOf(r) : scRelOf(r));
+    const limRank = (r) => (pred.store.operators[r.name]?.isLimited ? 0 : 1);
     const cmp = (a, b) => ((relGroup(a) - relGroup(b))
       || cmpStr(dateKey(a), dateKey(b))
+      || (limRank(a) - limRank(b))
       || (b.rarity - a.rarity)
       || (pr(a.profession) - pr(b.profession))
       || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name)));
     const sorted = pred.store.predictionRows;
     check('预测页：拼音键已就位（不是退化成名字本身）',
       pinyinSortKey('银灰') !== '银灰', true);
-    check('预测页：排序 = 已实装（本服实装日升序）→ 未实装垫底（国服实装日升序）→ 星级 → 职业序 → 拼音',
+    check('预测页：排序 = 已实装（本服实装日升序）→ 未实装垫底（国服实装日升序）→ 限定在前 → 星级 → 职业序 → 拼音',
       sorted.every((r, i) => !i || cmp(sorted[i - 1], r) <= 0), true);
+    /* 「同一实装日里限定排在标准前面」：真实数据里的同日限定 + 常驻（国服 2026-08-01 那批） */
+    const sameDayGap = sorted.some((r, i) => i
+      && dateKey(sorted[i - 1]) === dateKey(r)
+      && limRank(sorted[i - 1]) < limRank(r));
+    check('预测页：同日限定排在标准前面（国服 2026-08-01 那批有限定 + 常驻）',
+      sameDayGap, true);
 
     /* 未实装的干员**照常显示**（2026-12-19 用户放开）：整批排在末尾，
        弹窗里模型给的 `next_up` 就是「尚未实装（预计 … 实装）」的推算文案。 */
@@ -3609,6 +3618,12 @@ try {
     check('预测页（国际服）：未实装组内按国服实装日升序（不与外服日期混比）',
       enUnrel.length > 0
         && enUnrel.every((r, i) => !i || scRelOfEn(enUnrel[i - 1]) <= scRelOfEn(r)), true);
+    const enLimRank = (r) => (enStore.operators[r.name]?.isLimited ? 0 : 1);
+    check('预测页（国际服）：未实装组同日限定排在标准前（且确有同日样本）',
+      enUnrel.every((r, i) => !i || scRelOfEn(enUnrel[i - 1]) !== scRelOfEn(r)
+        || enLimRank(enUnrel[i - 1]) <= enLimRank(r))
+      && enUnrel.some((r, i) => i && scRelOfEn(enUnrel[i - 1]) === scRelOfEn(r)
+        && enLimRank(enUnrel[i - 1]) < enLimRank(r)), true);
     check('预测产物（国际服）：未实装样本的 next_up 是「尚未实装…」推算文案',
       enUnrel.length > 0 && enUnrel.every((r) => !r.pred.next_up
         || r.pred.next_up.includes('尚未实装')), true);
