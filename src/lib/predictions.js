@@ -16,9 +16,10 @@
  *    切筛选不会让同一批人乱跳（用户 2026-12-19 定，见 `PRED_SORT_PROFESSION_ORDER`）；
  *  - **限定干员照常显示**（2026-12-19 用户恢复）：产物里本来就有他们，卡片照常出；
  *    他们只是三条时点（`next_shop` / `next_cla` / `migrate`）为空，弹窗显示 `—`；
- *  - **该服当日还没实装的干员不进列表**（2026-12-19 用户定）：判据是**该服自己的**实装日
- *    （`isReleased()`），**不回退**国服日期 —— 回退会让外服「还没上线的人」混进来、
- *    还顶掉别人在末尾的位置。总数 / 候选池 / 职业计数用同一口径。
+ *  - **该服还没实装的干员也照常显示**（2026-12-19 用户放开）：整批排在列表末尾
+ *    （组内仍按该服实装日 → 星级 → 职业 → 拼音，没日期的垫底，次序确定）；
+ *    弹窗里模型给的 `next_up` 已经是「尚未实装（预计 … 实装）」的推算文案。
+ *    ⚠️ 实装日只取**该服自己的**，不回退国服日期（`opReleaseDate()`）。
  */
 import { predictionUrl } from './resource.js';
 import { ensurePinyin, pinyinSortKey } from './opSearch.js';
@@ -40,8 +41,8 @@ const RELEASE_FIELD = { sc: 'scReleaseDate', en: 'enReleaseDate', tc: 'tcRelease
  * 干员在**当前服**的实装日（`YYYY-MM-DD`，没有 = 空串）。
  *
  * ⚠️ 只取**该服自己的**日期，**不回退**国服日期（2026-12-19 用户要求）：外服还没上线的那批
- *    在 `operators.json` 里就是 `null`，回退成国服日期会让「还没实装的人」混进列表、
- *    还按国服时间排在中间。没日期的由 `isReleased()` 统一判成「未实装」。
+ *    在 `operators.json` 里就是 `null` —— 回退成国服日期会让他们按国服时间排到中间，
+ *    而用户要的是「没本服实装日的放末尾」（见 `predictionRows()` 的排序）。
  */
 export function opReleaseDate(op, server = 'sc') {
   return op?.[RELEASE_FIELD[server] || RELEASE_FIELD.sc] || '';
@@ -50,26 +51,22 @@ export function opReleaseDate(op, server = 'sc') {
 /**
  * 该服**当日是否已实装**：有实装日、且不晚于今天（`YYYY-MM-DD` 直接比字符串）。
  *
- * 缺日期 = 该服还没有排期（外服的 `null` 就属于这种），一并算「未实装」——
- * 页面与总数 / 候选池都不能出现它（2026-12-19 用户要求）。
+ * 缺日期 = 该服还没有排期（外服的 `null` 就属于这种），一并算「未实装」。
+ * ⚠️ 2026-12-19 用户放开：未实装的**照常显示**（弹窗里模型给的 `next_up` 已经是
+ *    「尚未实装（预计 … 实装）」的推算文案），这个判据**只用于排序**把它们放到末尾。
  */
 export function isReleased(release, today) {
   return !!release && !!today && release <= today;
 }
 
 /**
- * 产物里**参与展示**的干员名：只剔除**该服当日还没实装**的（限定干员照常在内）。
+ * 产物里**参与展示**的干员名 = 全部 `items` 的键（限定、未实装都算）。
  * 页面上的总数 / 筛选候选池 / 列表都走它，保证「分母」与「列表」同一口径。
  *
- * @param {object|null} payload          `{ meta, items }`
- * @param {object}      operatorByName   干员表（按 scName 索引）
- * @param {string}      server           当前服（决定读哪个实装日）
- * @param {string}      today            今天（`YYYY-MM-DD`，通常就是 `site.today`）
+ * @param {object|null} payload `{ meta, items }`
  */
-export function predictionNames(payload, operatorByName, server = 'sc', today = '') {
-  return Object.entries(payload?.items || {})
-    .filter(([name]) => isReleased(opReleaseDate(operatorByName?.[name], server), today))
-    .map(([name]) => name);
+export function predictionNames(payload) {
+  return Object.keys(payload?.items || {});
 }
 
 /** 筛选状态的初始值（`rarity: 0` = 全部星级） */
@@ -113,10 +110,11 @@ const profRank = (p) => {
 /**
  * 当前服的预测条目 → 列表行（已按固定口径过滤 + 排序）。
  *
- * 过滤：**该服当日还没实装**的干员不进来（见 `predictionNames()`；限定干员照常在内）。
- * 排序（用户 2026-12-19 定）：**实装日升序** → **星级降序**（6 先 5）→
+ * 过滤：无（限定、该服未实装的**都显示**，2026-12-19 用户定）。
+ * 排序（用户 2026-12-19 定）：**已实装在前**（实装日升序）→ **未实装的整批挪到末尾**
+ * （其中按该服实装日升序、没日期的垫底）→ **星级降序**（6 先 5）→
  * **职业固定序**（先锋 重装 狙击 术师 医疗 辅助 特种 近卫）→ **拼音**升序。
- * 进来的人实装日都非空，所以「实装日」这一级可以直接比字符串。
+ * 同一实装日里多个人的先后因此总是确定的。
  *
  * @param {object|null} payload           `{ meta, items }`（该服没有预测时为 null）
  * @param {object}      operatorByName    干员表（`operators.json`，按 scName 索引）
@@ -124,7 +122,7 @@ const profRank = (p) => {
  * @param {string}      server            当前服（`sc` / `en` / `tc`，决定取哪个实装日）
  * @param {string}      today             今天（`YYYY-MM-DD`，通常就是 `site.today`）
  * @returns {Array<{name:string, pred:object, op:object|null, rarity:number,
- *                  profession:string, release:string}>}
+ *                  profession:string, release:string, released:boolean}>}
  */
 export function predictionRows(payload, operatorByName, filters = {}, server = 'sc', today = '') {
   const items = payload?.items || {};
@@ -136,18 +134,24 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
     if (ops.size && !ops.has(name)) continue;
     const op = operatorByName?.[name] || null;
     const release = opReleaseDate(op, server);
-    if (!isReleased(release, today)) continue;  // 该服还没实装（无日期 / 晚于今天）
     const r = pred?.rarity ?? op?.rarity ?? 0;
     if (rarity && r !== rarity) continue;
     const profession = op?.profession || '';
     if (professions.size && !professions.has(profession)) continue;
-    rows.push({ name, pred, op, rarity: r, profession, release });
+    rows.push({
+      name, pred, op, rarity: r, profession, release,
+      released: isReleased(release, today),
+    });
   }
-  rows.sort((a, b) => ((a.release < b.release ? -1 : a.release > b.release ? 1 : 0))
+  /* 已实装的整批在前、未实装的整批在后（组内仍按实装日 → 星级 → 职业 → 拼音；
+     没实装日期的靠 `cmpStr('')` 垫底）—— 「谁在末尾」因此是确定的。 */
+  const grp = (x) => (x.released ? 0 : 1);
+  rows.sort((a, b) => ((grp(a) - grp(b))
+    || cmpStr(a.release, b.release)
     || (b.rarity - a.rarity)
     || (profRank(a.profession) - profRank(b.profession))
     || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name))
-    || cmpStr(a.name, b.name));
+    || cmpStr(a.name, b.name)));
   return rows;
 }
 
@@ -157,9 +161,9 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
  *
  * @returns {Array<{name:string, count:number}>} 按 `PROFESSION_ORDER` 排，未知职业垫后
  */
-export function predictionProfessions(payload, operatorByName, server = 'sc', today = '') {
+export function predictionProfessions(payload, operatorByName) {
   const counts = new Map();
-  for (const name of predictionNames(payload, operatorByName, server, today)) {
+  for (const name of predictionNames(payload)) {
     const profession = operatorByName?.[name]?.profession || '未分类';
     counts.set(profession, (counts.get(profession) || 0) + 1);
   }

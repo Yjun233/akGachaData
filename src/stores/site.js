@@ -220,9 +220,8 @@ export const useSiteStore = defineStore('site', {
     predictionError: (s) => s.predictError[s.server] || '',
 
     /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 限定干员已剔除 */
-    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— 只剔该服未实装的 */
-    predictionTotal: (s) => predNames(s.predictionsByServer[s.server], s.operators,
-      s.server, s.today).length,
+    /** 当前服预测里的干员总数（右栏结果条的分母，不随筛选变）—— = 产物条数，不筛人 */
+    predictionTotal: (s) => predNames(s.predictionsByServer[s.server]).length,
 
     /** 列表行（筛选 + 排序后的结果；排序见 lib/predictions.js，按当前服的实装日） */
     predictionRows(s) {
@@ -232,12 +231,11 @@ export const useSiteStore = defineStore('site', {
 
     /** 右栏「职业」筛选项（按全量算，不跟着其它筛选收窄，见 lib/predictions.js） */
     predictionProfessions(s) {
-      return predProfessions(s.predictionsByServer[s.server], s.operators, s.server, s.today);
+      return predProfessions(s.predictionsByServer[s.server], s.operators);
     },
 
-    /** 右栏「干员」选择框的候选池 = 当前服预测里能显示的干员名（剔除限定 / 未实装） */
-    predictionOpPool: (s) => predNames(s.predictionsByServer[s.server], s.operators,
-      s.server, s.today),
+    /** 右栏「干员」选择框的候选池 = 当前服预测里的全部干员名（限定 / 未实装都在） */
+    predictionOpPool: (s) => predNames(s.predictionsByServer[s.server]),
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */
     publishedBanners(s) {

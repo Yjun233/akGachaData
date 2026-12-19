@@ -3546,30 +3546,32 @@ try {
       ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
     check('预测页：弹窗默认不渲染（点开才出现）', count(ph, /class="cbd-mask"/g), 0);
 
-    /* 排序（用户 2026-12-19 定）：实装日 → 星级（6 先 5）→ 职业固定序 → 拼音。
+    /* 排序（用户 2026-12-19 定）：**已实装在前**（实装日升序）→ **未实装整批在末尾**
+       → 星级（6 先 5）→ 职业固定序 → 拼音。
        期望值不从 rows 自己推（那等于自证），而是拿**原始字段**重算一遍比较。 */
     const { pinyinSortKey } = await vite.ssrLoadModule('/src/lib/opSearch.js');
     const profRank = ['先锋', '重装', '狙击', '术师', '医疗', '辅助', '特种', '近卫'];
     const relOf = (r) => pred.store.operators[r.name]?.[`${pred.store.server}ReleaseDate`] || '';
+    const relGroup = (r) => (relOf(r) && relOf(r) <= pred.store.today ? 0 : 1);
     const pr = (p) => {
       const i = profRank.indexOf(p);
       return i < 0 ? profRank.length : i;
     };
     const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
-    const cmp = (a, b) => (cmpStr(relOf(a), relOf(b)))
+    const cmp = (a, b) => ((relGroup(a) - relGroup(b))
+      || cmpStr(relOf(a), relOf(b))
       || (b.rarity - a.rarity)
       || (pr(a.profession) - pr(b.profession))
-      || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name));
+      || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name)));
     const sorted = pred.store.predictionRows;
     check('预测页：拼音键已就位（不是退化成名字本身）',
       pinyinSortKey('银灰') !== '银灰', true);
-    check('预测页：排序 = 实装日 → 星级（6 先 5）→ 职业固定序 → 拼音',
+    check('预测页：排序 = 已实装（实装日升序）→ 未实装垫底 → 星级 → 职业固定序 → 拼音',
       sorted.every((r, i) => !i || cmp(sorted[i - 1], r) <= 0), true);
 
-    /* 外服：**该服当日还没实装**的干员不显示（2026-12-19 用户要求）。
-       国际服里两种都要挡住：实装日还没到（如 2027-01-11）、以及根本没排期（`null`）；
-       实装日不再回退国服日期，所以「只有国服日期」的人也不该出现。 */
-    check('预测页（国服）：国服都实装了，条数 = 产物条数（限定也在内）',
+    /* 未实装的干员**照常显示**（2026-12-19 用户放开）：整批排在末尾，
+       弹窗里模型给的 `next_up` 就是「尚未实装（预计 … 实装）」的推算文案。 */
+    check('预测页（国服）：条数 = 产物条数（限定、未实装都在内）',
       pred.store.predictionRows.length, Object.keys(items).length);
 
     const enPage = await renderRoute('/predictions', async (s) => {
@@ -3577,18 +3579,36 @@ try {
       await s.loadPredictions('en');
     });
     const enStore = enPage.store;
+    const enItems = enStore.predictions?.items || {};
     const enRows = enStore.predictionRows;
-    check('预测页（国际服）：不显示未实装干员（无实装日或晚于今天）',
-      enRows.length > 0 && enRows.every((r) => {
-        const d = enStore.operators[r.name]?.enReleaseDate;
-        return !!d && d <= enStore.today;
-      }), true);
-    check('预测页（国际服）：实装日不回退国服日期（只剩国服日期的人不显示）',
-      enRows.every((r) => !!enStore.operators[r.name]?.enReleaseDate), true);
-    check('预测页（国际服）：列表条数与卡片同口径',
+    const enRel = (r) => enStore.operators[r.name]?.enReleaseDate || '';
+    check('预测页（国际服）：未实装干员也显示（条数 = 产物条数）',
+      enRows.length > 0 && enRows.length === Object.keys(enItems).length, true);
+    check('预测页（国际服）：卡片数与总数同口径',
       count(enPage.html, /class="pred-op"/g), enStore.predictionTotal);
-    check('预测页（国际服）：确实比国服少人（未实装的被挡住了）',
-      enStore.predictionTotal < pred.store.predictionTotal, true);
+    check('预测页（国际服）：未实装干员整批排在末尾（实装日为空 / 晚于今天）',
+      (() => {
+        const first = enRows.findIndex((r) => {
+          const d = enRel(r);
+          return !d || d > enStore.today;
+        });
+        return first < 0 || enRows.slice(first).every((r) => {
+          const d = enRel(r);
+          return !d || d > enStore.today;
+        });
+      })(), true);
+    check('预测页（国际服）：没本服实装日的不会按国服日期插到中间（一律压在最后）',
+      (() => {
+        const first = enRows.findIndex((r) => enRel(r) === '');
+        return first < 0 || enRows.slice(first).every((r) => enRel(r) === '');
+      })(), true);
+    const enUnrel = enRows.filter((r) => {
+      const d = enRel(r);
+      return !d || d > enStore.today;
+    });
+    check('预测产物（国际服）：未实装样本的 next_up 是「尚未实装…」推算文案',
+      enUnrel.length > 0 && enUnrel.every((r) => !r.pred.next_up
+        || r.pred.next_up.includes('尚未实装')), true);
 
     const six = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
@@ -3658,6 +3678,17 @@ try {
     check('预测弹窗（限定干员）：三条时点为空 → 照常显示 `—`（不算加载失败 / 空行）',
       !!limRow && ['next_shop', 'next_cla', 'migrate'].every((k) => !limRow.pred[k])
         && count(limHtml, /class="is-blank pred-row"/g) === 3, true);
+    /* 未实装干员（2026-12-19 放开显示）：弹窗照常打开，`next_up` 就是模型给的推算文案 */
+    const unrelRow = enUnrel.find((r) => (r.pred.next_up || '').includes('尚未实装'));
+    const unrelHtml = unrelRow
+      ? await renderToString(createSSRApp(PredictionDialog, {
+        row: unrelRow, asOf: enStore.predictions?.meta?.asOf || '',
+        meta: enStore.predictions?.meta || {}, serverLabel: '国际服',
+      }))
+      : '';
+    check('预测弹窗（未实装干员）：照常显示「尚未实装（预计 … 实装）」推算文案',
+      !!unrelRow && unrelHtml.includes('尚未实装') && unrelHtml.includes('下次 UP')
+        && /尚未实装（预计[^）]*实装）/.test(unrelHtml), true);
 
     /* 缓存与阻塞：预测文件单独挂版本号，且不混进首屏加载 */
     const loadSrc = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');
