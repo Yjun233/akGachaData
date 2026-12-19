@@ -3552,21 +3552,24 @@ try {
     const { pinyinSortKey } = await vite.ssrLoadModule('/src/lib/opSearch.js');
     const profRank = ['先锋', '重装', '狙击', '术师', '医疗', '辅助', '特种', '近卫'];
     const relOf = (r) => pred.store.operators[r.name]?.[`${pred.store.server}ReleaseDate`] || '';
+    const scRelOf = (r) => pred.store.operators[r.name]?.scReleaseDate || '';
     const relGroup = (r) => (relOf(r) && relOf(r) <= pred.store.today ? 0 : 1);
     const pr = (p) => {
       const i = profRank.indexOf(p);
       return i < 0 ? profRank.length : i;
     };
     const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
+    /* 组内日期键：已实装用**本服**实装日，未实装用**国服**实装日（两组先分组，绝不混比） */
+    const dateKey = (r) => (relGroup(r) === 0 ? relOf(r) : scRelOf(r));
     const cmp = (a, b) => ((relGroup(a) - relGroup(b))
-      || cmpStr(relOf(a), relOf(b))
+      || cmpStr(dateKey(a), dateKey(b))
       || (b.rarity - a.rarity)
       || (pr(a.profession) - pr(b.profession))
       || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name)));
     const sorted = pred.store.predictionRows;
     check('预测页：拼音键已就位（不是退化成名字本身）',
       pinyinSortKey('银灰') !== '银灰', true);
-    check('预测页：排序 = 已实装（实装日升序）→ 未实装垫底 → 星级 → 职业固定序 → 拼音',
+    check('预测页：排序 = 已实装（本服实装日升序）→ 未实装垫底（国服实装日升序）→ 星级 → 职业序 → 拼音',
       sorted.every((r, i) => !i || cmp(sorted[i - 1], r) <= 0), true);
 
     /* 未实装的干员**照常显示**（2026-12-19 用户放开）：整批排在末尾，
@@ -3597,15 +3600,15 @@ try {
           return !d || d > enStore.today;
         });
       })(), true);
-    check('预测页（国际服）：没本服实装日的不会按国服日期插到中间（一律压在最后）',
-      (() => {
-        const first = enRows.findIndex((r) => enRel(r) === '');
-        return first < 0 || enRows.slice(first).every((r) => enRel(r) === '');
-      })(), true);
     const enUnrel = enRows.filter((r) => {
       const d = enRel(r);
       return !d || d > enStore.today;
     });
+    /* 组内只用**国服键**：国服实装日必须非降（外服日期不参与，混比会让次序跳来跳去） */
+    const scRelOfEn = (r) => enStore.operators[r.name]?.scReleaseDate || '';
+    check('预测页（国际服）：未实装组内按国服实装日升序（不与外服日期混比）',
+      enUnrel.length > 0
+        && enUnrel.every((r, i) => !i || scRelOfEn(enUnrel[i - 1]) <= scRelOfEn(r)), true);
     check('预测产物（国际服）：未实装样本的 next_up 是「尚未实装…」推算文案',
       enUnrel.length > 0 && enUnrel.every((r) => !r.pred.next_up
         || r.pred.next_up.includes('尚未实装')), true);

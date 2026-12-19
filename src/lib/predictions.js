@@ -111,10 +111,13 @@ const profRank = (p) => {
  * 当前服的预测条目 → 列表行（已按固定口径过滤 + 排序）。
  *
  * 过滤：无（限定、该服未实装的**都显示**，2026-12-19 用户定）。
- * 排序（用户 2026-12-19 定）：**已实装在前**（实装日升序）→ **未实装的整批挪到末尾**
- * （其中按该服实装日升序、没日期的垫底）→ **星级降序**（6 先 5）→
+ * 排序（2026-12-19 用户定）：**已实装在前**（按该服实装日升序）→ **未实装的整批挪到末尾**
+ * （组内改用**国服口径**：国服实装日升序）→ **星级降序**（6 先 5）→
  * **职业固定序**（先锋 重装 狙击 术师 医疗 辅助 特种 近卫）→ **拼音**升序。
  * 同一实装日里多个人的先后因此总是确定的。
+ *
+ * ⚠️ 未实装组为什么按国服日期排：外服这批人根本没本服日期（或只有很远的预计日期），
+ *    按国服实装顺序排才是「他们将来上线的先后」，也跟国服页面的观感一致。
  *
  * @param {object|null} payload           `{ meta, items }`（该服没有预测时为 null）
  * @param {object}      operatorByName    干员表（`operators.json`，按 scName 索引）
@@ -122,7 +125,8 @@ const profRank = (p) => {
  * @param {string}      server            当前服（`sc` / `en` / `tc`，决定取哪个实装日）
  * @param {string}      today             今天（`YYYY-MM-DD`，通常就是 `site.today`）
  * @returns {Array<{name:string, pred:object, op:object|null, rarity:number,
- *                  profession:string, release:string, released:boolean}>}
+ *                  profession:string, release:string, scRelease:string,
+ *                  released:boolean}>}
  */
 export function predictionRows(payload, operatorByName, filters = {}, server = 'sc', today = '') {
   const items = payload?.items || {};
@@ -140,14 +144,17 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
     if (professions.size && !professions.has(profession)) continue;
     rows.push({
       name, pred, op, rarity: r, profession, release,
+      scRelease: opReleaseDate(op, 'sc'),
       released: isReleased(release, today),
     });
   }
-  /* 已实装的整批在前、未实装的整批在后（组内仍按实装日 → 星级 → 职业 → 拼音；
-     没实装日期的靠 `cmpStr('')` 垫底）—— 「谁在末尾」因此是确定的。 */
+  /* 已实装的整批在前、未实装的整批在后；两组内部都用「实装日 → 星级 → 职业 → 拼音」，
+     区别只在第一级取哪个日期：已实装 = **本服**实装日，未实装 = **国服**实装日
+     （外服这批人往往没有本服日期，靠国服日期才能排出确定的先后）。 */
   const grp = (x) => (x.released ? 0 : 1);
+  const sortDate = (x) => (x.released ? x.release : x.scRelease);
   rows.sort((a, b) => ((grp(a) - grp(b))
-    || cmpStr(a.release, b.release)
+    || cmpStr(sortDate(a), sortDate(b))
     || (b.rarity - a.rarity)
     || (profRank(a.profession) - profRank(b.profession))
     || cmpStr(pinyinSortKey(a.name), pinyinSortKey(b.name))
