@@ -11,7 +11,8 @@
  *              因为不同服的发布日期、进度都不一样，只说「基准日」会让人分不清是哪一服
  *   · 头部第二行（徽章 / 星级 / 职业那一行）还带**实装日期**：本服已实装 → 本服日期；
  *     外服未实装 → 国服日期并注明（见 `releaseText`），免得看着像本服已上线
- *   · 脚注行末尾带一句免责「预测仅供参考，请以官方为准」（位置按 2026-12-19 的截图）
+ *   · 脚注行末尾带一句免责「预测仅供参考，请以官方为准」
+ *   · 基准日只出现在头部标签里（2026-12-19 用户要求删掉原来的说明段落）
  *
  * ⚠️ 字段值可能是**空串**（模型没有该预测），统一显示成 `—`，不要拼进句子里。
  * ⚠️ 空值行的状态类叫 `is-blank`，**不能**用 `empty` —— `empty` 是全站「空状态」块的样式
@@ -84,11 +85,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="pred-asof">{{ serverPrefix }}预测基准日 <b>{{ asOf || '—' }}</b></span>
       </div>
 
-      <p class="pred-note">
-        下面的文案（含「近几期内」「大概率」等）都以 <b>{{ asOf || '—' }}</b> 为基准日；
-        空白项表示该干员没有这一项预测。
-      </p>
-
       <div class="pred-rows">
         <div
           v-for="f in PRED_FIELD_ROWS" :key="f.key" class="pred-row"
@@ -102,7 +98,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="pred-foot">
         模型版本 <b>{{ meta.modelVersion || '—' }}</b>
         · 预测生成 {{ meta.dataGeneratedAt || '—' }}
-        <!-- 免责：按截图放在这一行末尾（同一行，跟模型版本同档次要文字） -->
+        <!-- 免责：放在脚注同一行末尾（跟模型版本同档次要文字） -->
         <span class="pred-disclaimer">预测仅供参考，请以官方为准</span>
       </div>
     </div>

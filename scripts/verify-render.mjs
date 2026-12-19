@@ -3532,6 +3532,26 @@ try {
         && count(ph, /class="c-lim badge cat pred-op-type"/g) >= limitedNames.length, true);
     check('预测页：限定干员的总数 / 候选池里也有（不按 isLimited 筛）',
       limitedNames.every((n) => pred.store.predictionOpPool.includes(n)), true);
+    /* 卡片副标题：类型胶囊放不下时不显示省略号，改成同标识色的圆点（随宽度自适应）
+       —— 胶囊与圆点都在 SSR 里，窄/宽由 CSS 容器查询切换（见下面的样式断言）。 */
+    check('预测页：每张卡片都带「类型圆点」（与类型胶囊同色，窄卡片时替代胶囊）',
+      count(ph, /class="[^"]*pred-op-type-dot/g), pred.store.predictionTotal);
+    check('预测页：限定干员的类型圆点是限定紫（与徽章同一个 predTypeClass）',
+      limitedNames.length > 0
+        && count(ph, /class="c-lim pred-op-type-dot"/g) >= limitedNames.length, true);
+    check('预测页：副标题可用宽度用容器查询判断（predmeta），窄时胶囊→圆点、宽时显示完整类型名',
+      /\.pred-op-meta\{[^}]*container-type:inline-size/.test(cssAll)
+        && /\.pred-op-meta\{[^}]*container-name:predmeta/.test(cssAll)
+        && /@container predmeta \(max-width:\s*\d+px\)\{\s*\.pred-op-type\{display:none\}\s*\.pred-op-type-dot\{display:inline-block\}\s*\}/.test(cssAll), true);
+    check('预测页：副标题不再用省略号（类型放不下时只能是圆点）',
+      !/\.pred-op-meta\{[^}]*text-overflow:ellipsis/.test(cssAll), true);
+    check('预测页：圆点直径 = 类型胶囊外高（同一个 --pred-type-h，不另给尺寸）',
+      /\.pred-op-meta\{[^}]*--pred-type-h:calc\(10\.5px \* 1\.6 \+ 2px\)/.test(cssAll)
+        && /\.pred-op-type\{[^}]*height:var\(--pred-type-h\)/.test(cssAll)
+        && /\.pred-op-type-dot\{[^}]*width:var\(--pred-type-h\);height:var\(--pred-type-h\)/.test(cssAll)
+        && /\.pred-op-type-dot\.c-std\{background:#FFD524\}/.test(cssAll)
+        && /\.pred-op-type-dot\.c-mid\{background:#0098DC\}/.test(cssAll)
+        && /\.pred-op-type-dot\.c-lim\{background:#8b5cf6\}/.test(cssAll), true);
     /* 简洁模式（默认）不显示头像，头像位换成名字首字（2026-12-19 用户要求） */
     check('预测页：简洁模式不显示头像，头像位是名字首字',
       count(ph, /class="pred-init"/g) === pred.store.predictionTotal && !/pred-av/.test(ph), true);
@@ -3674,7 +3694,10 @@ try {
       row: lrow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
     }));
     check('预测弹窗：显示预测基准日（文案的参照点）',
-      dialogHtml.includes('预测基准日') && count(dialogHtml, new RegExp(payload.meta.asOf, 'g')) >= 2, true);
+      dialogHtml.includes('预测基准日') && dialogHtml.includes(payload.meta.asOf), true);
+    check('预测弹窗：原来的说明段落已删除（不再出现「下面的文案 / 空白项表示」）',
+      !dialogHtml.includes('下面的文案') && !dialogHtml.includes('空白项表示')
+        && !dialogHtml.includes('pred-note'), true);
     check('预测弹窗：注明服务器，且与预测基准日并排',
       /国服 · 预测基准日/.test(dialogHtml), true);
     check('预测弹窗：六行字段齐全（上次/下次 UP、进店、甄选、迁入）',

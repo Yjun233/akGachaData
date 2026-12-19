@@ -81,8 +81,12 @@ watch(() => site.server, (id) => {
         <span class="pred-op-main">
           <span class="pred-op-name">{{ r.name }}</span>
           <span class="pred-op-meta">
-            ★{{ r.rarity }} · {{ r.profession || '—' }}
+            <span class="pred-op-stars">★{{ r.rarity }} · {{ r.profession || '—' }}</span>
             <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ r.pred.op_type || '—' }}</span>
+            <span
+              class="pred-op-type-dot" :class="predTypeClass(r.pred.op_type)"
+              role="img" :aria-label="r.pred.op_type || '—'"
+            ></span>
           </span>
         </span>
       </button>

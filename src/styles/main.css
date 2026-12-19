@@ -1455,17 +1455,39 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   width:34px;height:34px;border-radius:8px;
   background:var(--blue-100);color:#1b4f9c;font-size:15px;font-weight:700;line-height:1;
 }
-.pred-op-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pred-op-main{flex:1 1 auto;display:flex;flex-direction:column;gap:1px;min-width:0}
 .pred-op-name{
   font-size:13.5px;font-weight:700;color:var(--blue-900);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+/* 副标题：星级·职业 + 类型徽章。
+   ⚠️ 类型放不下时**不用省略号**（2026-12-19 用户要求），改成缩成一个圆点；
+   是否放得下交给容器查询判断（容器 = 这一行的可用宽度，容器名 predmeta）。
+   圆点直径 = 类型胶囊外高（字号 10.5px × 行高 1.6 + 上下边框 2px），不另给尺寸。 */
 .pred-op-meta{
-  font-size:11.5px;color:var(--muted);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  --pred-type-h:calc(10.5px * 1.6 + 2px);
+  display:flex;align-items:center;gap:4px;min-width:0;
+  font-size:11.5px;color:var(--muted);white-space:nowrap;
+  overflow:hidden;
+  container-type:inline-size;container-name:predmeta;
 }
+.pred-op-stars{flex:0 0 auto}
 /* 卡片里的类型徽章只是「标准 / 中坚 / 限定」的小色块，比表格里的徽章再小一号 */
-.pred-op-type{font-size:10.5px;line-height:1.6;padding:0 5px;margin-left:4px;vertical-align:1px}
+.pred-op-type{flex:0 0 auto;margin-left:0;font-size:10.5px;line-height:1.6;padding:0 5px;height:var(--pred-type-h)}
+/* 窄卡片里替代徽章的圆点：打开在容器查询的窄分支里（默认显示完整类型名） */
+.pred-op-type-dot{
+  display:none;flex:0 0 auto;border-radius:50%;
+  width:var(--pred-type-h);height:var(--pred-type-h);
+  background:#64748b;
+}
+.pred-op-type-dot.c-std{background:#FFD524}
+.pred-op-type-dot.c-mid{background:#0098DC}
+.pred-op-type-dot.c-lim{background:#8b5cf6}
+/* 可用宽度放不下「★6 · 职业 + 完整类型胶囊」时：胶囊 → 同色圆点 */
+@container predmeta (max-width:140px){
+  .pred-op-type{display:none}
+  .pred-op-type-dot{display:inline-block}
+}
 
 /* 右栏职业按钮上的计数（复用 `.ttype`，选中后白字） */
 .pred-pcount{margin-left:4px;font-size:10.5px;opacity:.65}
@@ -1485,8 +1507,6 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-meta-tag{font-size:12px;font-weight:600;color:var(--muted)}
 .pred-asof{margin-left:auto;font-size:12px;color:var(--muted)}
 .pred-asof b{color:var(--blue-700);font-variant-numeric:tabular-nums}
-.pred-note{margin:0;font-size:12px;color:var(--muted);line-height:1.7}
-.pred-note b{color:var(--blue-700)}
 .pred-rows{display:flex;flex-direction:column;gap:6px}
 .pred-row{
   display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;
