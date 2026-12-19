@@ -97,8 +97,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
       <div class="pred-foot">
         模型版本 <b>{{ meta.modelVersion || '—' }}</b>
-        · 预测生成 {{ meta.dataGeneratedAt || '—' }}
-        <!-- 免责：放在脚注同一行末尾（跟模型版本同档次要文字） -->
+        <!-- 免责放在脚注同一行末尾（跟模型版本同档次要文字）。
+             ⚠️ 后面的生成日期那一截是用户自己删掉的（2026-12-19），不要再补回去。 -->
         <span class="pred-disclaimer">预测仅供参考，请以官方为准</span>
       </div>
     </div>

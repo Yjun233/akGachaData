@@ -94,6 +94,15 @@ export function predTypeClass(opType) {
   return 'c-oth';
 }
 
+/**
+ * 预测**卡片**上类型胶囊的短文案：去掉末尾的「干员」（标准干员 → 标准、中坚干员 → 中坚、
+ * 限定干员 → 限定，其它同理）—— 2026-12-19 用户要求，**只是显示层**，不改数据里的 op_type。
+ */
+export function predTypeLabel(opType) {
+  const s = String(opType ?? '').trim();
+  return s ? s.replace(/干员$/, '') : '—';
+}
+
 /** 预测基准日：优先用预测文件自己的 meta，缺了退回站点 metadata 里的那一条 */
 export function predictionAsOf(payload, meta) {
   return payload?.meta?.asOf || meta?.predictions?.asOf || '';

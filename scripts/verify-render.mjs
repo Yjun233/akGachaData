@@ -3532,26 +3532,26 @@ try {
         && count(ph, /class="c-lim badge cat pred-op-type"/g) >= limitedNames.length, true);
     check('预测页：限定干员的总数 / 候选池里也有（不按 isLimited 筛）',
       limitedNames.every((n) => pred.store.predictionOpPool.includes(n)), true);
-    /* 卡片副标题：类型胶囊放不下时不显示省略号，改成同标识色的圆点（随宽度自适应）
-       —— 胶囊与圆点都在 SSR 里，窄/宽由 CSS 容器查询切换（见下面的样式断言）。 */
-    check('预测页：每张卡片都带「类型圆点」（与类型胶囊同色，窄卡片时替代胶囊）',
-      count(ph, /class="[^"]*pred-op-type-dot/g), pred.store.predictionTotal);
-    check('预测页：限定干员的类型圆点是限定紫（与徽章同一个 predTypeClass）',
-      limitedNames.length > 0
-        && count(ph, /class="c-lim pred-op-type-dot"/g) >= limitedNames.length, true);
-    check('预测页：副标题可用宽度用容器查询判断（predmeta），窄时胶囊→圆点、宽时显示完整类型名',
-      /\.pred-op-meta\{[^}]*container-type:inline-size/.test(cssAll)
-        && /\.pred-op-meta\{[^}]*container-name:predmeta/.test(cssAll)
-        && /@container predmeta \(max-width:\s*\d+px\)\{\s*\.pred-op-type\{display:none\}\s*\.pred-op-type-dot\{display:inline-block\}\s*\}/.test(cssAll), true);
-    check('预测页：副标题不再用省略号（类型放不下时只能是圆点）',
-      !/\.pred-op-meta\{[^}]*text-overflow:ellipsis/.test(cssAll), true);
-    check('预测页：圆点直径 = 类型胶囊外高（同一个 --pred-type-h，不另给尺寸）',
-      /\.pred-op-meta\{[^}]*--pred-type-h:calc\(10\.5px \* 1\.6 \+ 2px\)/.test(cssAll)
-        && /\.pred-op-type\{[^}]*height:var\(--pred-type-h\)/.test(cssAll)
-        && /\.pred-op-type-dot\{[^}]*width:var\(--pred-type-h\);height:var\(--pred-type-h\)/.test(cssAll)
-        && /\.pred-op-type-dot\.c-std\{background:#FFD524\}/.test(cssAll)
-        && /\.pred-op-type-dot\.c-mid\{background:#0098DC\}/.test(cssAll)
-        && /\.pred-op-type-dot\.c-lim\{background:#8b5cf6\}/.test(cssAll), true);
+    /* 卡片上的类型胶囊只显示短文案：标准 / 中坚 / 限定（去掉「干员」）—— 仅显示层，
+       数据里的 op_type 原值不动；弹窗仍显示完整 op_type。 */
+    check('预测页：卡片类型胶囊显示短文案（标准 / 中坚 / 限定），不带「干员」',
+      !/>标准干员<\/span>/.test(ph) && !/>中坚干员<\/span>/.test(ph)
+        && !/>限定干员<\/span>/.test(ph)
+        && ph.includes('>标准</span>') && limitedNames.length > 0 && ph.includes('>限定</span>'), true);
+    check('预测数据：op_type 原值保持完整（仍以「干员」结尾）',
+      Object.values(items).every((x) => !x.op_type || x.op_type.endsWith('干员')), true);
+    /* 卡片副标题：类型胶囊**固定显示完整名称**，不折叠成圆点、也不用省略号（2026-12-19 用户返工）；
+       窄屏放不下时靠 flex-wrap 让胶囊整体换行、卡片自然变高。 */
+    check('预测页：副标题固定显示完整类型胶囊（不折叠成圆点，每张卡片仍有一个徽章）',
+      !ph.includes('pred-op-type-dot')
+        && count(ph, /class="[^"]*pred-op-type"/g), pred.store.predictionTotal);
+    check('预测页：副标题不再用省略号，改用 flex-wrap 换行（不用容器查询）',
+      /\.pred-op-meta\{[^}]*flex-wrap:wrap/.test(cssAll)
+        && !/\.pred-op-meta\{[^}]*text-overflow:ellipsis/.test(cssAll)
+        && !/\.pred-op-meta\{[^}]*container-type/.test(cssAll)
+        && !cssAll.includes('pred-op-type-dot')
+        && !cssAll.includes('@container predmeta')
+        && !cssAll.includes('--pred-type-h'), true);
     /* 简洁模式（默认）不显示头像，头像位换成名字首字（2026-12-19 用户要求） */
     check('预测页：简洁模式不显示头像，头像位是名字首字',
       count(ph, /class="pred-init"/g) === pred.store.predictionTotal && !/pred-av/.test(ph), true);
@@ -3700,6 +3700,8 @@ try {
         && !dialogHtml.includes('pred-note'), true);
     check('预测弹窗：注明服务器，且与预测基准日并排',
       /国服 · 预测基准日/.test(dialogHtml), true);
+    check('预测弹窗：类型徽章仍显示完整 op_type（短文案只在卡片上）',
+      dialogHtml.includes('标准干员'), true);
     check('预测弹窗：六行字段齐全（上次/下次 UP、进店、甄选、迁入）',
       ['上次 UP', '上次进店', '下次 UP', '下次进店', '下次中坚甄选', '迁入中坚']
         .every((s) => dialogHtml.includes(s)), true);
@@ -3709,10 +3711,12 @@ try {
        撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
     check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
       /class="[^"]*empty/.test(dialogHtml), false);
-    /* 底部免责：按截图放在脚注**同一行末尾**（「模型版本 … · 预测生成 …」之后） */
-    check('预测弹窗：底部同一行末尾有「预测仅供参考，请以官方为准」',
+    /* 底部免责：跟脚注「模型版本 …」同一行；「· 预测生成 …」是用户自己删的（2026-12-19），不再显示 */
+    check('预测弹窗：底部同一行只显示「模型版本」+ 免责（不再显示预测生成）',
       /<span class="pred-disclaimer">预测仅供参考，请以官方为准<\/span>/.test(dialogHtml)
-        && dialogHtml.indexOf('预测生成') < dialogHtml.indexOf('预测仅供参考'), true);
+        && dialogHtml.includes('模型版本')
+        && !dialogHtml.includes('预测生成')
+        && dialogHtml.indexOf('模型版本') < dialogHtml.indexOf('预测仅供参考'), true);
     /* 限定干员（2026-12-19 恢复入库）的**真实样本**：卡片能点开、三条时点是空串 → 弹窗显示 `—` */
     const limRow = pred.store.predictionRows.find((r) => r.op?.isLimited);
     const limHtml = limRow

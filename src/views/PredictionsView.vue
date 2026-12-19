@@ -18,7 +18,7 @@ import { useSiteStore } from '../stores/site.js';
 import AvatarImg from '../components/AvatarImg.vue';
 import PredictionDialog from '../components/PredictionDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
-import { predTypeClass } from '../lib/predictions.js';
+import { predTypeClass, predTypeLabel } from '../lib/predictions.js';
 
 const site = useSiteStore();
 
@@ -82,11 +82,7 @@ watch(() => site.server, (id) => {
           <span class="pred-op-name">{{ r.name }}</span>
           <span class="pred-op-meta">
             <span class="pred-op-stars">★{{ r.rarity }} · {{ r.profession || '—' }}</span>
-            <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ r.pred.op_type || '—' }}</span>
-            <span
-              class="pred-op-type-dot" :class="predTypeClass(r.pred.op_type)"
-              role="img" :aria-label="r.pred.op_type || '—'"
-            ></span>
+            <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ predTypeLabel(r.pred.op_type) }}</span>
           </span>
         </span>
       </button>
