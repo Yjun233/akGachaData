@@ -1507,6 +1507,12 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-row .v{font-size:13px;color:var(--ink);line-height:1.7;overflow-wrap:anywhere}
 /* 「上次 UP / 上次进店」文案后面的【查看】（2026-12-20 加）：按钮复用跨服那枚 `.xup`，只补间距 */
 .pred-look{margin-left:8px;padding:1px 8px;font-size:11.5px}
+/* 预测正文的关键词染色（2026-12-20 用户要求）：
+   轮换池 = 标准黄 `#a97400`、中坚池 = 中坚蓝 `#0098DC`（与出率提升记录「总/中坚/标准」同色），
+   进店 = 全站绿 `--ok`。只加粗，不改字号 / 行高。 */
+.pred-row .v .kw-std{color:#a97400;font-weight:700}
+.pred-row .v .kw-mid{color:#0098DC;font-weight:700}
+.pred-row .v .kw-shop{color:var(--ok);font-weight:700}
 /* 空串统一显示 `—`（模型没有该预测）：只压成灰字，别跟真实文案抢眼。
    ⚠️ 状态类名是 `is-blank`，**别写成 `empty`** —— `.empty` 是全站「空状态」块
       （padding 26px + text-align:center），会让这一行的文字居中、行首不靠左。 */

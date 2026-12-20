@@ -123,6 +123,38 @@ export function bannerRecordText(banner) {
   return banner ? `${banner.startDate} ${banner.scName}` : NO_RECORD_TEXT;
 }
 
+/**
+ * 预测正文的**关键词染色**（2026-12-20 用户要求）：
+ *   【轮换池】→ 标准黄 `#a97400`、【中坚池】→ 中坚蓝 `#0098DC`
+ *     （这两个就是出率提升记录「总/中坚/标准」那一列用的颜色）
+ *   【进店】→ 全站绿 `--ok`
+ *
+ * ⚠️ 只染**模型文案**那四行（上次 UP / 上次进店是卡池数据，本来也没有这些词）。
+ * ⚠️ 只认这三个完整词：「下次中坚甄选」「迁入中坚」里的「中坚」**不**染色。
+ * ⚠️ 返回**分段数组**给模板逐段渲染，**不要**用 `v-html`：预测文本是外部产物。
+ */
+export const PRED_KEYWORDS = [
+  { word: '轮换池', cls: 'kw-std' },
+  { word: '中坚池', cls: 'kw-mid' },
+  { word: '进店', cls: 'kw-shop' },
+];
+
+/**
+ * 把一段预测文案按 `PRED_KEYWORDS` 切成 `[{ text, cls }]`；
+ * 普通片段 `cls` 为空串（模板上就不挂 class）。
+ *
+ * @param {string} text 模型原文（空串 → 空数组）
+ */
+export function splitPredKeywords(text) {
+  const src = String(text ?? '');
+  if (!src) return [];
+  const re = new RegExp(`(${PRED_KEYWORDS.map((k) => k.word).join('|')})`);
+  return src.split(re).filter(Boolean).map((seg) => ({
+    text: seg,
+    cls: PRED_KEYWORDS.find((k) => k.word === seg)?.cls || '',
+  }));
+}
+
 /** `op_type` → 全站大类徽章的配色类（标准黄 / 中坚蓝 / 限定紫）；未知给灰 */
 export function predTypeClass(opType) {
   if (opType === '标准干员') return 'c-std';

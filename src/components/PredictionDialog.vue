@@ -30,7 +30,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AvatarImg from './AvatarImg.vue';
 import BannerInfoDialog from './BannerInfoDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
-import { PRED_FIELD_ROWS, bannerRecordText, predTypeClass } from '../lib/predictions.js';
+import { PRED_FIELD_ROWS, bannerRecordText, predTypeClass, splitPredKeywords } from '../lib/predictions.js';
 
 const props = defineProps({
   /** `predictionRows()` 的一行：`{ name, pred, op, rarity, profession }` */
@@ -119,10 +119,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         >
           <span class="k">{{ f.label }}</span>
           <span class="v">
-            {{ valueOf(f) }}<button
-              v-if="f.fromBanner && bannerOf(f.key)" class="xup pred-look" type="button"
-              :title="`查看 ${bannerOf(f.key).scName} 的卡池信息`" @click="infoBanner = bannerOf(f.key)"
-            >查看</button>
+            <!-- 上次 UP / 上次进店：卡池数据文案 + 【查看】按钮 -->
+            <template v-if="f.fromBanner">
+              {{ valueOf(f) }}<button
+                v-if="bannerOf(f.key)" class="xup pred-look" type="button"
+                :title="`查看 ${bannerOf(f.key).scName} 的卡池信息`" @click="infoBanner = bannerOf(f.key)"
+              >查看</button>
+            </template>
+            <!-- 模型文案：关键词逐段染色（轮换池 / 中坚池 / 进店，见 `splitPredKeywords`） -->
+            <template v-else>
+              <span v-for="(seg, i) in splitPredKeywords(valueOf(f))" :key="i" :class="seg.cls">{{ seg.text }}</span>
+            </template>
           </span>
         </div>
       </div>
