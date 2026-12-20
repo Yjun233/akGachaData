@@ -1467,6 +1467,9 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-op.is-picked.pk-mid{--pk:#0098DC;--pk-bd:#0084c0;--pk-bg:#e2f5fd;--pk-fg:#0b5f8a;--pk-av:#bfe9fb}
 .pred-op.is-picked.pk-lim{--pk:#8b5cf6;--pk-bd:#7c4ded;--pk-bg:#efe8ff;--pk-fg:#5b32c9;--pk-av:#ddd0ff}
 .pred-op.is-picked.pk-oth{--pk:#64748b;--pk-bd:#566274;--pk-bg:#f1f5f9;--pk-fg:#334155;--pk-av:#e2e8f0}
+/* 悬停在已高亮的卡上：渐变换成**同色的纯色底**（2026-12-20 用户要求），
+   色条 / 描边 / 深色字都不动，只是不再有渐变 -> 一眼看出「鼠标在这张上」 */
+.pred-op.is-picked:hover{background:var(--pk-bg,#fff3c9)}
 /* 头像外层（AvatarImg 的 `.avt-img`）显式给尺寸，否则加载失败时占位层会塌成 0 宽 */
 .pred-op .avt-img{flex:0 0 auto;width:34px;height:34px}
 .pred-av{width:34px;height:34px;border-radius:8px;object-fit:cover;background:var(--blue-100)}
