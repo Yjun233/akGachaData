@@ -1456,10 +1456,15 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
    标准 = 标准黄 #FFD524、中坚 = 中坚蓝 #0098DC、限定 = 限定紫 #8b5cf6
    （与 `.badge.cat.c-*` 的大类配色同源，未知类型给灰）。
    ⚠️ 必须写在 `.pred-op:hover` 之后 —— 同为 (0,2,0) 特异性，靠顺序压住 hover 的浅蓝底。 */
+/* 高亮卡片的渐变末端颜色 —— 注册成 `<color>` 才能被 transition 插值（见下面的 hover） */
+@property --pk-soft{syntax:'<color>';inherits:false;initial-value:#fffdf6}
 .pred-op.is-picked{
   border-color:var(--pk-bd,#e6bf10);
-  background:linear-gradient(90deg,var(--pk-bg,#fff3c9),#fffdf6 78%);
+  background:linear-gradient(90deg,var(--pk-bg,#fff3c9),var(--pk-soft,#fffdf6) 78%);
   box-shadow:inset 3px 0 0 0 var(--pk,#FFD524);
+  /* 悬停时只改 `--pk-soft`（渐变末端颜色），让它从近白过渡到本色：
+     右端先“吃”到颜色、整块再自然收成纯色，而不是渐变 / 纯色之间硬切 */
+  transition:--pk-soft .3s ease;
 }
 .pred-op.is-picked .pred-op-name{color:var(--pk-fg,#7a5c00)}
 .pred-op.is-picked .pred-init{background:var(--pk-av,#ffe9a3);color:var(--pk-fg,#7a5c00)}
@@ -1467,9 +1472,9 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-op.is-picked.pk-mid{--pk:#0098DC;--pk-bd:#0084c0;--pk-bg:#e2f5fd;--pk-fg:#0b5f8a;--pk-av:#bfe9fb}
 .pred-op.is-picked.pk-lim{--pk:#8b5cf6;--pk-bd:#7c4ded;--pk-bg:#efe8ff;--pk-fg:#5b32c9;--pk-av:#ddd0ff}
 .pred-op.is-picked.pk-oth{--pk:#64748b;--pk-bd:#566274;--pk-bg:#f1f5f9;--pk-fg:#334155;--pk-av:#e2e8f0}
-/* 悬停在已高亮的卡上：渐变换成**同色的纯色底**（2026-12-20 用户要求），
-   色条 / 描边 / 深色字都不动，只是不再有渐变 -> 一眼看出「鼠标在这张上」 */
-.pred-op.is-picked:hover{background:var(--pk-bg,#fff3c9)}
+/* 悬停在已高亮的卡上：渐变末端颜色变成本色 -> 渐**自然收成纯色**（2026-12-20 用户要求，
+   方向是「往右」：越靠右变化越大）。色条 / 描边 / 深色字都不动。 */
+.pred-op.is-picked:hover{--pk-soft:var(--pk-bg,#fff3c9)}
 /* 头像外层（AvatarImg 的 `.avt-img`）显式给尺寸，否则加载失败时占位层会塌成 0 宽 */
 .pred-op .avt-img{flex:0 0 auto;width:34px;height:34px}
 .pred-av{width:34px;height:34px;border-radius:8px;object-fit:cover;background:var(--blue-100)}
