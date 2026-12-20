@@ -190,7 +190,10 @@ const profRank = (p) => {
 /**
  * 当前服的预测条目 → 列表行（已按固定口径过滤 + 排序）。
  *
- * 过滤：无（限定、该服未实装的**都显示**，2026-12-19 用户定）。
+ * 过滤：只有**星级 / 职业**两项；无（限定、该服未实装的**都显示**，2026-12-19 用户定）。
+ * ⚠️ `filters.ops`（右栏「干员」）**不参与过滤**：2026-12-20 用户改口径，
+ *    选中的干员改成在网格里**高亮**（样式见 PredictionsView / `.pred-op.is-picked`），
+ *    列表始终是全部干员 —— 所以这里**不要**再按 `ops` 收窄。
  * 排序（2026-12-19 用户定）：**已实装在前**（按该服实装日升序）→ **未实装的整批挪到末尾**
  * （组内改用**国服口径**：国服实装日升序）→ **限定干员在前**（同日限定排在标准之前）→
  * **星级降序**（6 先 5）→ **职业固定序**（先锋 重装 狙击 术师 医疗 辅助 特种 近卫）→
@@ -202,7 +205,7 @@ const profRank = (p) => {
  *
  * @param {object|null} payload           `{ meta, items }`（该服没有预测时为 null）
  * @param {object}      operatorByName    干员表（`operators.json`，按 scName 索引）
- * @param {object}      filters           `{ rarity, professions, ops }`
+ * @param {object}      filters           `{ rarity, professions }`（`ops` 只用于高亮，不在这里过滤）
  * @param {string}      server            当前服（`sc` / `en` / `tc`，决定取哪个实装日）
  * @param {string}      today             今天（`YYYY-MM-DD`，通常就是 `site.today`）
  * @returns {Array<{name:string, pred:object, op:object|null, rarity:number,
@@ -213,10 +216,8 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
   const items = payload?.items || {};
   const rarity = Number(filters.rarity) || 0;
   const professions = new Set(filters.professions || []);
-  const ops = new Set(filters.ops || []);
   const rows = [];
   for (const [name, pred] of Object.entries(items)) {
-    if (ops.size && !ops.has(name)) continue;
     const op = operatorByName?.[name] || null;
     const release = opReleaseDate(op, server);
     const r = pred?.rarity ?? op?.rarity ?? 0;

@@ -204,7 +204,8 @@ const upResult = computed(() => {
 
 /* ---------------- 干员 UP 预测：右栏摘要 ----------------
    ⚠️ 分母用 `predictionTotal`（该服预测里的全部干员），不是当前命中数 ——
-      否则筛掉几个人后分母跟着变，看不出「筛掉了多少」。 */
+      否则筛掉几个人后分母跟着变，看不出「筛掉了多少」。
+   ⚠️ 「干员」那组**不减少命中数**（只高亮，2026-12-20 用户改口径），所以另起「高亮 N 位」。 */
 const predProfLabel = computed(() => (!site.predFilters.professions.length
   ? '全部职业'
   : `已选 ${site.predFilters.professions.length} 种`));
@@ -212,7 +213,11 @@ const predProfLabel = computed(() => (!site.predFilters.professions.length
 const predResult = computed(() => {
   const rows = site.predictionRows;
   const n = (r) => rows.filter((x) => x.rarity === r).length;
-  return `命中 ${rows.length} / ${site.predictionTotal} 位 · 6★ ${n(6)} · 5★ ${n(5)}`;
+  /* 只数**当前网格里**真被高亮的（选的几位如果被星级 / 职业筛掉了，这里会变少） */
+  const picked = new Set(site.predFilters.ops);
+  const lit = rows.filter((x) => picked.has(x.name)).length;
+  return `命中 ${rows.length} / ${site.predictionTotal} 位 · 6★ ${n(6)} · 5★ ${n(5)}`
+    + (picked.size ? ` · 高亮 ${lit} 位` : '');
 });
 
 /* ---------------- 两条「时间范围」共用的草稿+确认逻辑 ---------------- */
@@ -375,14 +380,14 @@ function resetUp() {
         <span>中坚甄选计入出率提升</span>
       </label>
       <!-- 「中坚寻访只看中坚」（2026-10-14 用户加）：中坚干员的「结束时间 / 距今天数」
-           改按**中坚记录**算；从未在中坚 UP 过的，结束时间显示 —、天数自「迁入中坚寻访」日起算。
+           改按**中坚记录**算；从未在中坚 UP 过的，结束时间显示 —、天数自「进入中坚寻访」日起算。
            口径见 lib/stats.js 的 viewEndInfo()。 -->
       <label class="chk">
         <input
           type="checkbox" :checked="site.statMidOnly"
           @change="site.setStatMidOnly($event.target.checked)"
         />
-        <span>中坚寻访只看中坚<small>勾选后中坚干员只看中坚寻访里的上次UP / 进店；从未轮过的按「迁入中坚寻访」日起算</small></span>
+        <span>中坚寻访只看中坚<small>勾选后中坚干员只看中坚寻访里的上次UP / 进店；从未轮过的按「进入中坚寻访」日起算</small></span>
       </label>
       <label class="chk">
         <input
@@ -634,7 +639,7 @@ function resetUp() {
       <div class="fresult">{{ crossResult }}</div>
     </div>
 
-    <!-- 干员 UP 预测：星级 / 职业 / 干员（三个条件叠加，空 = 不按该项筛） -->
+    <!-- 干员 UP 预测：星级 / 职业 = 真过滤；干员 = **只高亮，不收窄列表**（2026-12-20 用户定） -->
     <div v-else-if="isPredictions" class="drawer-bd pane pane-predictions">
       <div class="fgroup">
         <label>星级</label>

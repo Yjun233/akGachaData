@@ -1451,6 +1451,22 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 .pred-op:hover{background:var(--blue-50);border-color:var(--blue-500)}
 .pred-op:focus-visible{outline:2px solid var(--blue-500);outline-offset:2px}
+/* 右栏「干员」选中的卡片：**只高亮、不过滤**（2026-12-20 用户定，方案 C「高亮笔」）。
+   左边 3px 色条 + 浅底渐隐 + 名字/首字块转深色，**颜色跟着干员类型**：
+   标准 = 标准黄 #FFD524、中坚 = 中坚蓝 #0098DC、限定 = 限定紫 #8b5cf6
+   （与 `.badge.cat.c-*` 的大类配色同源，未知类型给灰）。
+   ⚠️ 必须写在 `.pred-op:hover` 之后 —— 同为 (0,2,0) 特异性，靠顺序压住 hover 的浅蓝底。 */
+.pred-op.is-picked{
+  border-color:var(--pk-bd,#e6bf10);
+  background:linear-gradient(90deg,var(--pk-bg,#fff3c9),#fffdf6 78%);
+  box-shadow:inset 3px 0 0 0 var(--pk,#FFD524);
+}
+.pred-op.is-picked .pred-op-name{color:var(--pk-fg,#7a5c00)}
+.pred-op.is-picked .pred-init{background:var(--pk-av,#ffe9a3);color:var(--pk-fg,#7a5c00)}
+.pred-op.is-picked.pk-std{--pk:#FFD524;--pk-bd:#e6bf10;--pk-bg:#fff3c9;--pk-fg:#7a5c00;--pk-av:#ffe9a3}
+.pred-op.is-picked.pk-mid{--pk:#0098DC;--pk-bd:#0084c0;--pk-bg:#e2f5fd;--pk-fg:#0b5f8a;--pk-av:#bfe9fb}
+.pred-op.is-picked.pk-lim{--pk:#8b5cf6;--pk-bd:#7c4ded;--pk-bg:#efe8ff;--pk-fg:#5b32c9;--pk-av:#ddd0ff}
+.pred-op.is-picked.pk-oth{--pk:#64748b;--pk-bd:#566274;--pk-bg:#f1f5f9;--pk-fg:#334155;--pk-av:#e2e8f0}
 /* 头像外层（AvatarImg 的 `.avt-img`）显式给尺寸，否则加载失败时占位层会塌成 0 宽 */
 .pred-op .avt-img{flex:0 0 auto;width:34px;height:34px}
 .pred-av{width:34px;height:34px;border-radius:8px;object-fit:cover;background:var(--blue-100)}

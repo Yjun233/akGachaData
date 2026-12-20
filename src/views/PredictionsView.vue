@@ -10,6 +10,8 @@
  *  - 简洁（默认）：**不显示头像**，头像位换成**名字首字**的占位块；
  *  - 图片：正方形头像（`AvatarImg`，加载中 / 失败退化成同一张首字占位图）。
  * ⚠️ 列表顺序由 `lib/predictions.js` 的 `predictionRows()` 定：已实装（本服实装日升序）→ 未实装垫底（国服实装日升序）→ 同日限定在前 → 星级 → 职业序 → 拼音。
+ * ⚠️ 右栏「干员」选中的那批**只高亮、不过滤**（2026-12-20 用户要求），配色随干员类型
+ *    （标准黄 / 中坚蓝 / 限定紫）；星级 / 职业仍然是真过滤。
  * ⚠️ 预测是**派生数据**（每天重算），不要并进 `banners` / 统计口径，
  *    否则自定义卡池、参考日期这些开关会莫名其妙影响预测。
  * ⚠️ 例外：弹窗里「上次 UP / 上次进店」**不用预测产物文案**，改按本站卡池数据现算
@@ -44,6 +46,16 @@ const isImage = computed(() => site.avatarMode === 'image');
 
 /** 当前打开的那一行（`null` = 弹窗关着） */
 const opened = ref(null);
+
+/**
+ * 右栏「干员」选中的那批人 —— **只用来高亮卡片，不再过滤列表**（2026-12-20 用户改口径）。
+ * 配色跟着干员类型走（方案 C「高亮笔」）：标准黄 / 中坚蓝 / 限定紫，见 `.pred-op.is-picked`。
+ * ⚠️ 排序口径没变，高亮的人不会自动浮到前面。
+ */
+const picked = computed(() => new Set(site.predFilters.ops));
+const PICK_CLS = { 'c-std': 'pk-std', 'c-mid': 'pk-mid', 'c-lim': 'pk-lim' };
+/** 卡片的高亮配色类：跟着 `op_type` 走，未知类型给灰（`pk-oth`） */
+const pickClass = (row) => PICK_CLS[predTypeClass(row.pred?.op_type)] || 'pk-oth';
 
 /**
  * 打开的这一位的「上次 UP / 上次进店」卡池 —— **按本站卡池数据现算**（2026-12-20 用户要求）：
@@ -85,6 +97,7 @@ watch(() => site.server, (id) => {
     <div v-else class="pred-grid">
       <button
         v-for="r in rows" :key="r.name" class="pred-op" type="button"
+        :class="picked.has(r.name) ? ['is-picked', pickClass(r)] : []"
         :title="`查看 ${r.name} 的 UP 预测`" @click="opened = r"
       >
         <AvatarImg v-if="isImage" :op="r.op || { scName: r.name }" shape="square" img-class="pred-av" />

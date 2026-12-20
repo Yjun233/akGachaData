@@ -22,7 +22,7 @@
 import { defineStore } from 'pinia';
 import { BANNER_CATEGORIES } from '../lib/constants.js';
 import { loadSiteData, toBannerList } from '../lib/loadData.js';
-import { SERVER_FIELD, SERVER_CLASSIC_FIELD } from '../lib/constants.js';
+import { SERVER_FIELD, SERVER_CLASSIC_FIELD, SERVER_EXCLUDE_FIELD } from '../lib/constants.js';
 import { localToday, shiftYears } from '../lib/date.js';
 import {
   bulkCountRange, bulkRecentDays, bulkShopWaitingTop, bulkStdBefore,
@@ -130,6 +130,7 @@ export const useSiteStore = defineStore('site', {
     today: localToday(),               // 页面打开时的真实当天
     filters: emptyFilters(),
     /* 干员 UP 预测页（`/predictions`）的筛选：星级（0 = 全部）/ 职业（空 = 全部）/ 干员（精确名）。
+       ⚠️ 干员那组**只高亮、不过滤**（2026-12-20 用户改口径，见 setPredOps）。
        ⚠️ 干员名分服（`scName` 三服各一套）→ 切服务器时与统计页的高亮 / 置灰名单一样清空。 */
     predFilters: emptyPredFilters(),
     firstUpRange: { from: '', to: '' }, // 首次UP间隔页：按首次日期筛（空 = 不限）
@@ -328,8 +329,14 @@ export const useSiteStore = defineStore('site', {
     /** 干员在当前服务器的实装日；该服尚未实装则为 null */
     relDateOf: (s) => (op) => (op ? op[SERVER_FIELD[s.server]] || null : null),
 
-    /** 干员在当前服务器**进入常驻中坚寻访**的日期；没有则 null（= 一直还在标准寻访） */
+    /** 干员在当前服务器**进入常驻中坚寻访**的日期；没有则 null（= 还没进中坚池，或一直还在标准寻访） */
     classicDateOf: (s) => (op) => (op ? op[SERVER_CLASSIC_FIELD[s.server]] || null : null),
+
+    /**
+     * 干员在当前服务器**离开标准寻访**的日期（`*ExcludeDate`，2026-12-20 新增）；没有则 null。
+     * ⚠️ 站点的「标准 / 中坚」切点统一用它（比 `classicDateOf` 早 7~20 天），见 `lib/constants.js`。
+     */
+    excludeDateOf: (s) => (op) => (op ? op[SERVER_EXCLUDE_FIELD[s.server]] || null : null),
 
     /** 当前服务器最早的卡池开始日（「全部」快捷按钮用） */
     earliestDate() {
@@ -456,8 +463,10 @@ export const useSiteStore = defineStore('site', {
         relDateOf: this.relDateOf,
         /* 中坚甄选（clafes）默认不计入出率提升，由右栏开关决定（见 lib/stats.js 文件头） */
         includeClafesUp: s.statIncludeClafesUp,
-        /* 「只看中坚」时要拿本服的「迁入中坚寻访」日当兜底基准（同上） */
+        /* 「只看中坚」时要拿本服的「进入中坚寻访」日当兜底基准（同上） */
         classicDateOf: this.classicDateOf,
+        /* 分表切点用「离开标准寻访」日（2026-12-20 起；见 lib/stats.js 的 isMidAt） */
+        excludeDateOf: this.excludeDateOf,
       });
     },
 
@@ -567,10 +576,12 @@ export const useSiteStore = defineStore('site', {
         operatorByName: s.operators,
         relDateOf: this.relDateOf,
         classicDateOf: this.classicDateOf,
+        /* 横条的切点 / hideMid 判据都用「离开标准寻访」日（2026-12-20 起） */
+        excludeDateOf: this.excludeDateOf,
         skinsByOperator: ex.skins,
         memoirsByOperator: ex.memoirs,
         modulesByOperator: ex.modules,
-        /* 「在结束日期已属中坚」的判据时点 = 右栏结束日期（默认值就是今天），没设才按 today */
+        /* 「在结束日期已离开标准寻访」的判据时点 = 右栏结束日期（默认值就是今天），没设才按 today */
         today: s.today,
         hideMid: s.upHideMid,
         types: s.upTypes,
@@ -1027,7 +1038,9 @@ export const useSiteStore = defineStore('site', {
       this.setPredProfessions([...set]);
     },
 
-    /** 干员筛选：存**精确干员名**（模糊匹配在 OpPicker 里完成） */
+    /** 干员：存**精确干员名**（模糊匹配在 OpPicker 里完成）。
+     *  ⚠️ 2026-12-20 起这批名字**只用于高亮卡片，不再过滤列表**（用户改口径），
+     *     所以 `predictionRows` 的条数不受它影响。 */
     setPredOps(list) {
       this.predFilters = { ...this.predFilters, ops: Array.isArray(list) ? [...list] : [] };
     },
