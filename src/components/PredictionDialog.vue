@@ -14,6 +14,11 @@
  *   · 脚注行末尾带一句免责「预测仅供参考，请以官方为准」
  *   · 基准日只出现在头部标签里（2026-12-19 用户要求删掉原来的说明段落）
  *
+ * ⭐ **上次 UP / 上次进店**（2026-12-20 用户要求）**不再用预测产物里的文案**：
+ *    改用本站卡池数据（含自定义）现算，由 `PredictionsView` 通过 `lastUpBanner` / `lastShopBanner`
+ *    传进来（找不到 = null → 显示「无记录」）；文案后面跟一个【查看】按钮，
+ *    点开 `BannerInfoDialog` 看那一期卡池（样式与跨服卡池对比的「查看」弹窗一致）。
+ *
  * ⚠️ 字段值可能是**空串**（模型没有该预测），统一显示成 `—`，不要拼进句子里。
  * ⚠️ 空值行的状态类叫 `is-blank`，**不能**用 `empty` —— `empty` 是全站「空状态」块的样式
  *    （`main.css` 的 `.empty{padding:26px;text-align:center;…}`），挂到行上会把文字居中、
@@ -21,10 +26,11 @@
  * ⚠️ 刻意**不 import store**：弹窗只吃 props，`verify-render` 可以裸 SSR 它
  *    （与 `CrossServerUpDialog` 同一做法）—— 所以 `image` / `serverLabel` 都由外面传进来。
  */
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AvatarImg from './AvatarImg.vue';
+import BannerInfoDialog from './BannerInfoDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
-import { PRED_FIELD_ROWS, predTypeClass } from '../lib/predictions.js';
+import { PRED_FIELD_ROWS, bannerRecordText, predTypeClass } from '../lib/predictions.js';
 
 const props = defineProps({
   /** `predictionRows()` 的一行：`{ name, pred, op, rarity, profession }` */
@@ -37,11 +43,26 @@ const props = defineProps({
   image: { type: Boolean, default: false },
   /** 当前服的显示名（国服 / 国际服 / 繁中服，取自站点 `metadata.servers`；空 = 不显示） */
   serverLabel: { type: String, default: '' },
+  /** 上次 UP 的卡池（本站卡池数据现算；null = 无记录） */
+  lastUpBanner: { type: Object, default: null },
+  /** 上次进店的卡池（本站卡池数据现算；null = 无记录） */
+  lastShopBanner: { type: Object, default: null },
 });
 const emit = defineEmits(['close']);
 
 /** 空串 → `—`（`.trim()` 也挡住只有空白的脏数据） */
 const textOf = (key) => String(props.row?.pred?.[key] ?? '').trim() || '—';
+
+/** 两行「上次…」对应的卡池对象（`last_up` / `last_shop`），其余字段没有 */
+const bannerOf = (key) => (key === 'last_up'
+  ? props.lastUpBanner
+  : key === 'last_shop' ? props.lastShopBanner : null);
+
+/** 这一行显示的文字：上次 UP / 上次进店按卡池数据写（无记录 = 「无记录」），其余用模型文案 */
+const valueOf = (f) => (f.fromBanner ? bannerRecordText(bannerOf(f.key)) : textOf(f.key));
+
+/** 点【查看】打开的那一期卡池（null = 关着）—— 叠在预测弹窗上面 */
+const infoBanner = ref(null);
 
 /** 「国服 · 」前缀（没有服务器名时为空）—— 拼在预测基准日前面，两件事一起看 */
 const serverPrefix = computed(() => (props.serverLabel ? `${props.serverLabel} · ` : ''));
@@ -57,9 +78,15 @@ const releaseText = computed(() => {
   return `国服实装 ${r.scRelease || '—'}`;
 });
 
-/** Esc 关窗 —— 挂在 window 上，不依赖哪个元素有焦点 */
+/** Esc 关窗 —— 挂在 window 上，不依赖哪个元素有焦点。
+ *  子窗（卡池信息）开着时只关子窗，再按一次才关预测弹窗。 */
 function onKey(e) {
-  if (e.key === 'Escape') emit('close');
+  if (e.key !== 'Escape') return;
+  if (infoBanner.value) {
+    infoBanner.value = null;
+    return;
+  }
+  emit('close');
 }
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
@@ -88,10 +115,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="pred-rows">
         <div
           v-for="f in PRED_FIELD_ROWS" :key="f.key" class="pred-row"
-          :class="{ 'is-blank': textOf(f.key) === '—' }"
+          :class="{ 'is-blank': !f.fromBanner && textOf(f.key) === '—' }"
         >
           <span class="k">{{ f.label }}</span>
-          <span class="v">{{ textOf(f.key) }}</span>
+          <span class="v">
+            {{ valueOf(f) }}<button
+              v-if="f.fromBanner && bannerOf(f.key)" class="xup pred-look" type="button"
+              :title="`查看 ${bannerOf(f.key).scName} 的卡池信息`" @click="infoBanner = bannerOf(f.key)"
+            >查看</button>
+          </span>
         </div>
       </div>
 
@@ -102,5 +134,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span class="pred-disclaimer">预测仅供参考，请以官方为准</span>
       </div>
     </div>
+
+    <!-- 上次 UP / 上次进店后面的【查看】：叠在本弹窗上面看那一期卡池 -->
+    <BannerInfoDialog
+      v-if="infoBanner" :banner="infoBanner" :highlight="row.name"
+      @close="infoBanner = null"
+    />
   </div>
 </template>

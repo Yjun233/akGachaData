@@ -1389,6 +1389,9 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .xup.diff:hover{background:#fdf0d8;border-color:var(--warn)}
 /* 弹窗：比自定义卡池那个宽一点（三栏），窄屏竖排 */
 .xup-box{width:min(880px,100%)}
+/* 单期卡池信息弹窗（`.binfo-box`，`BannerInfoDialog`，2026-12-20 加）：
+   从预测弹窗的「上次 UP / 上次进店」点【查看】打开，单栏，所以比三栏的 `.xup-box` 窄。 */
+.binfo-box{width:min(520px,100%)}
 /* 弹窗标题栏右侧的「截图」（2026-11-15 加，2026-11-21 由「复制为图片」改名） */
 .xup-shot{
   margin-left:auto;margin-right:8px;font-family:inherit;font-size:12px;font-weight:600;
@@ -1423,8 +1426,10 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .xup-diffbar .seg button{padding:5px 12px}
 .xup-diffhint{font-size:11.5px;color:var(--blue-900)}
 /* ⚠️ 用 `text-decoration` 而不是 `border-bottom`：`.tag` 有 1px 边框，改成 2px 会撑高 1px、
-   一开一关整行轻微跳动；下划线不影响布局。深蓝取 `--blue-900`（#123863）。 */
-.xup-ops .tag.is-diff{
+   一开一关整行轻微跳动；下划线不影响布局。深蓝取 `--blue-900`（#123863）。
+   `.binfo-cur` = 卡池信息弹窗里**当前查看的那位干员**（2026-12-20 加），同一套标记语言。 */
+.xup-ops .tag.is-diff,
+.xup-ops .tag.binfo-cur{
   text-decoration:underline;text-decoration-thickness:2px;
   text-underline-offset:3px;text-decoration-color:var(--blue-900);
 }
@@ -1500,6 +1505,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 .pred-row .k{font-size:12px;font-weight:700;color:var(--blue-700)}
 .pred-row .v{font-size:13px;color:var(--ink);line-height:1.7;overflow-wrap:anywhere}
+/* 「上次 UP / 上次进店」文案后面的【查看】（2026-12-20 加）：按钮复用跨服那枚 `.xup`，只补间距 */
+.pred-look{margin-left:8px;padding:1px 8px;font-size:11.5px}
 /* 空串统一显示 `—`（模型没有该预测）：只压成灰字，别跟真实文案抢眼。
    ⚠️ 状态类名是 `is-blank`，**别写成 `empty`** —— `.empty` 是全站「空状态」块
       （padding 26px + text-align:center），会让这一行的文字居中、行首不靠左。 */

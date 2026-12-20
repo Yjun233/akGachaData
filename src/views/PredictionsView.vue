@@ -12,13 +12,15 @@
  * ⚠️ 列表顺序由 `lib/predictions.js` 的 `predictionRows()` 定：已实装（本服实装日升序）→ 未实装垫底（国服实装日升序）→ 同日限定在前 → 星级 → 职业序 → 拼音。
  * ⚠️ 预测是**派生数据**（每天重算），不要并进 `banners` / 统计口径，
  *    否则自定义卡池、参考日期这些开关会莫名其妙影响预测。
+ * ⚠️ 例外：弹窗里「上次 UP / 上次进店」**不用预测产物文案**，改按本站卡池数据现算
+ *    （`allBanners`，含自定义；见 `lastBanners`，2026-12-20 用户要求）。
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useSiteStore } from '../stores/site.js';
 import AvatarImg from '../components/AvatarImg.vue';
 import PredictionDialog from '../components/PredictionDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
-import { predTypeClass, predTypeLabel } from '../lib/predictions.js';
+import { lastUpShopBanners, predTypeClass, predTypeLabel } from '../lib/predictions.js';
 
 const site = useSiteStore();
 
@@ -42,6 +44,15 @@ const isImage = computed(() => site.avatarMode === 'image');
 
 /** 当前打开的那一行（`null` = 弹窗关着） */
 const opened = ref(null);
+
+/**
+ * 打开的这一位的「上次 UP / 上次进店」卡池 —— **按本站卡池数据现算**（2026-12-20 用户要求）：
+ * 取 `allBanners`（正式 + 自定义，总是含自定义）里**已开始**的最近一期；查不到 → null（弹窗写「无记录」）。
+ * 不用预测产物里的 `last_up` / `last_shop` 文案（模型口径与本站数据可能对不上）。
+ */
+const lastBanners = computed(() => (opened.value
+  ? lastUpShopBanners(site.allBanners, opened.value.name, site.today)
+  : { up: null, shop: null }));
 
 /** 进入页面才加载预测（不参与首屏；见 store 的 `loadPredictions`） */
 onMounted(() => site.loadPredictions());
@@ -91,6 +102,7 @@ watch(() => site.server, (id) => {
     <PredictionDialog
       v-if="opened" :row="opened" :as-of="asOf" :meta="payload?.meta || {}" :image="isImage"
       :server-label="serverLabel"
+      :last-up-banner="lastBanners.up" :last-shop-banner="lastBanners.shop"
       @close="opened = null"
     />
   </div>

@@ -76,15 +76,52 @@ export const emptyPredFilters = () => ({ rarity: 0, professions: [], ops: [] });
 /**
  * 弹窗里的六行预测文案：字段 → 标签。
  * 标签用预测模型 CLI 的原话（「下次中坚甄选」「迁入中坚」），别新造词。
+ *
+ * ⚠️ `fromBanner` 的两行（上次 UP / 上次进店）**不用预测产物里的文案**（2026-12-20 用户要求）：
+ *    改按本站卡池数据（含自定义）现算，见 `lastUpShopBanners()` / `bannerRecordText()`；
+ *    其余四行仍是模型原文。
  */
 export const PRED_FIELD_ROWS = [
-  { key: 'last_up', label: '上次 UP' },
-  { key: 'last_shop', label: '上次进店' },
+  { key: 'last_up', label: '上次 UP', fromBanner: true },
+  { key: 'last_shop', label: '上次进店', fromBanner: true },
   { key: 'next_up', label: '下次 UP' },
   { key: 'next_shop', label: '下次进店' },
   { key: 'next_cla', label: '下次中坚甄选' },
   { key: 'migrate', label: '迁入中坚' },
 ];
+
+/** 卡池数据里查不到记录时的文案（与预测模型原来的用词一致） */
+export const NO_RECORD_TEXT = '无记录';
+
+/**
+ * 从本站卡池数据里找某位干员**最近一期**出率提升 / 进店的卡池。
+ *
+ * ⚠️ 只认**已开始**的卡池（`startDate <= today`）：预排的未来卡池不算「上次」。
+ * ⚠️ 传入的通常是 `site.allBanners`（**总是**含自定义，2026-12-20 用户要求）。
+ * ⚠️ 同一天多期时保留先遇到的那期（`allBanners` 里正式数据在自定义前面 → 正式优先）。
+ *
+ * @param {Array}  banners `{ scName, type, startDate, endDate, upOperators }[]`
+ * @param {string} name    干员名（与 `upOperators[].scCharName` 同口径）
+ * @param {string} today   今天（`YYYY-MM-DD`；空串 = 不按日期过滤）
+ * @returns {{up: object|null, shop: object|null}} 上次 UP 的卡池 / 上次进店的卡池
+ */
+export function lastUpShopBanners(banners, name, today = '') {
+  let up = null;
+  let shop = null;
+  for (const b of banners || []) {
+    if (!b || (today && b.startDate > today)) continue;
+    const hit = (b.upOperators || []).find((o) => o.scCharName === name);
+    if (!hit) continue;
+    if (!up || b.startDate > up.startDate) up = b;
+    if (hit.isShop && (!shop || b.startDate > shop.startDate)) shop = b;
+  }
+  return { up, shop };
+}
+
+/** 「上次 UP / 上次进店」的显示文案：`开始日期 卡池名`；没有记录时写「无记录」 */
+export function bannerRecordText(banner) {
+  return banner ? `${banner.startDate} ${banner.scName}` : NO_RECORD_TEXT;
+}
 
 /** `op_type` → 全站大类徽章的配色类（标准黄 / 中坚蓝 / 限定紫）；未知给灰 */
 export function predTypeClass(opType) {
