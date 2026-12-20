@@ -140,13 +140,27 @@ export const SERVER_FIELD = {
  * 干员**进入常驻中坚寻访**的日期字段：各服一份。
  * ⚠️ 国服那个叫 `scClassicDate`（**2026-10-12 由 `classicDate` 改名**，一并补上了 `sc` 前缀，
  * 三服命名终于对齐）；改名前的注释专门提醒过「别想当然写成 scClassicDate」，现在正好反过来。
- * 语义 = 该干员从标准寻访「移出」、开始在中坚寻访轮换的批次日期；
- * 想知道「某个时间点这位干员是不是中坚干员」就比这个日期。
+ * 语义（**2026-12-20 起**）= 该干员**开始能在中坚寻访里抽到**的日期；
+ * ⚠️ 以前这个字段存的是「移出标准寻访」的日期，现已拆到 `SERVER_EXCLUDE_FIELD`。
  */
 export const SERVER_CLASSIC_FIELD = {
   sc: 'scClassicDate',
   en: 'enClassicDate',
   tc: 'tcClassicDate',
+};
+
+/**
+ * 干员**离开标准寻访**（进而不在标准池里轮换）的日期字段：各服一份（2026-12-20 新增）。
+ * 语义 = 从【标准寻访】/【限定寻访】移出的日期，比 `SERVER_CLASSIC_FIELD`（进入中坚）早 7~20 天。
+ * **站点的一切「标准 / 中坚」切点都用这个字段**：
+ *   · 统计页分表（`lib/stats.js` 的 `isMidAt`）
+ *   · UP 历史右栏「隐藏已进中坚」（`lib/upHistory.js` 的 `hideMid`）
+ *   · UP 历史横条从标准色切成空档色（`lib/upTimeline.js` 的 `cutMonthOf`）
+ */
+export const SERVER_EXCLUDE_FIELD = {
+  sc: 'scExcludeDate',
+  en: 'enExcludeDate',
+  tc: 'tcExcludeDate',
 };
 
 /**

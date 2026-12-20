@@ -18,7 +18,7 @@
  *   前两列是 sticky 冻结列、走 `background:inherit`，所以只需给 `<tr>` 设底色即可跟着高亮
  * - ⚠️ 「结束时间 / 距今天数」两组列走 `lib/stats.js` 的 **`viewEndInfo()`**（不是直接用 `endInfo`）——
  *   右栏「中坚寻访只看中坚」勾上时，中坚干员改按**中坚记录**算；
- *   从未在中坚 UP 过的，结束时间显示 `—`、天数自**迁入中坚寻访**那天起算（鼠标悬停有说明）。
+ *   从未在中坚 UP 过的，结束时间显示 `—`、天数自**进入中坚寻访**那天起算（鼠标悬停有说明）。
  */
 import { computed, ref } from 'vue';
 import { WARN_DAYS, DANGER_DAYS } from '../lib/constants.js';
@@ -88,7 +88,7 @@ const viewRows = computed(() =>
 );
 
 /** 「只看中坚」+ 从未在中坚 UP 过 → 天数是自迁入日算的，给个 tooltip 说清楚 */
-const fromClassicTitle = (r) => `从未在中坚寻访 UP 过；距今天数自迁入中坚寻访（${r.classicDate}）起算`;
+const fromClassicTitle = (r) => `从未在中坚寻访 UP 过；距今天数自进入中坚寻访（${r.classicDate}）起算`;
 
 /**
  * 结束时间的**悬停气泡**（2026-11-22 用户加）：显示这一格对应的卡池 ——

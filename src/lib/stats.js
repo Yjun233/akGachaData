@@ -22,8 +22,10 @@
  *     而**迁入后一次都没轮过**的干员，`upAll` 里只剩他们**还在标准寻访时**的老记录 ——
  *     那日期跟「中坚轮换」毫无关系，看着误导。
  *   · 这种「从未在中坚 UP 过」的情况：**结束时间显示 `—`**，
- *     **距今天数改从「迁入中坚寻访」那天起算**（`classicDate` = 本服的 `*ClassicDate`）。
- *   · ⚠️ 迁入日**晚于参考日期**时（回看到迁入之前）两者都显示 `—` —— 那时他确实还没有中坚记录。
+ *     **距今天数改从「进入中坚寻访」那天起算**（`classicDate` = 本服的 `*ClassicDate`）。
+ *   · ⚠️ **分组切点用「离开标准寻访」日**（`excludeDate` = `*ExcludeDate`，见 `isMidAt`），
+ *     而天数基准用「进入中坚寻访」日 —— 两者差 7~20 天（2026-12-20 拆分字段后）。
+ *   · ⚠️ 进入中坚日晚于参考日期时（回看到入池之前）**退回全口径** —— 那时他确实还没有中坚记录。
  *   · ⚠️ 实测（2026-10-14）：116 位中坚干员里，**有中坚记录的，其「上次中坚 UP」与
  *     「上次全口径 UP」100% 相同** → 这项切换实际只改变「一次都没轮过」的那些行
  *     （国服 6 位 / 国际服·繁中服各 14 位）。
@@ -35,37 +37,36 @@ import { diffDays } from './date.js';
 export const isMidOp = (op) => /中坚寻访/.test(op?.obtainMethod || '');
 
 /**
- * 该统计行在**参考日期那一刻**是否已经属于中坚寻访 —— 决定它进「中坚表」还是「标准表」。
+ * 该统计行在**参考日期那一刻**是否已经离开标准寻访 —— 决定它进「中坚表」还是「标准表」。
  *
  * ⚠️ 别用 `row.everMid`（= **现在**是否属于中坚体系）直接分组（2026-10-31 修的就是这个 bug）：
  *    参考日期往回拨时，那些「后来才迁入中坚」的干员当时还在标准寻访里，
  *    却会因为 `everMid = true` 一直卡在中坚表里（用户报的：2026-03 那批，回看到 2025 年仍在）。
- *    正确判据是 **`classicDate <= refDate`** —— 迁入日之前，他还没进中坚。
+ *    正确判据是 **`excludeDate <= refDate`** —— 离开标准池之前，他还在标准寻访。
  *
- * ⚠️⚠️ **`classicDate` 是「移出标准/限定寻访」那天，不是「上中坚池」那天**（用户 2026-10-31 澄清）：
- *    它来自 PRTS「寻访规则」页的**移出时间**，比「开始能在中坚寻访里抽到」**早几天到三周**
- *    （实测批次：2026-03-26 移出 → 2026-04-16 才上中坚池）。
+ * ⚠️⚠️ **切点用 `excludeDate`（离开标准/限定寻访日），不是 `classicDate`（进入中坚寻访日）**
+ *    （用户 2026-12-20 定）：两个日期差 7~20 天（实测批次：2026-03-26 移出 → 2026-04-16 才上中坚池）。
  *    **分界刻意用移出日**：一旦从标准池抽不到，他就不该再算在「标准寻访」那张表里，
  *    哪怕中坚池还没轮到他 —— 中间那段空档他两边都抽不到，留在标准表更误导。
- *    所以这里别改成「按中坚池实际开始日判断」，那反而会把这批人多留在标准表三周。
+ *    所以这里别改成 `classicDate`，那反而会把这批人多留在标准表三周。
  *
- * @param {object} row      统计行（含 `everMid` / `classicDate`）
+ * @param {object} row      统计行（含 `everMid` / `excludeDate`）
  * @param {string} refDate  参考日期 `YYYY-MM-DD`
  * @returns {boolean}
  *
  * 三种情形：
  *   · 不属于中坚体系（`everMid = false`）→ 恒为 false（标准表）；
- *   · 属于中坚体系、且 `classicDate <= refDate` → true（中坚表）；
- *   · 属于中坚体系、但**查不到** `classicDate` → 仍算 true。
+ *   · 属于中坚体系、且 `excludeDate <= refDate` → true（中坚表）；
+ *   · 属于中坚体系、但**查不到** `excludeDate` → 仍算 true。
  *     数据缺陷时宁可保持原样（留在中坚表），也不要把他甩回标准表 —— 那会凭空多出一条
  *     「在标准寻访里 UP 过 N 次」的假记录，更误导。真值缺失的情况极少（obtainMethod 含中坚，
- *     基本都有迁入批次）。
+ *     基本都有移出批次）。
  */
 export function isMidAt(row, refDate) {
   if (!row || !row.everMid) return false;
-  const cd = row.classicDate || null;
-  if (!cd) return true;
-  return cd <= refDate;
+  const ex = row.excludeDate || null;
+  if (!ex) return true;
+  return ex <= refDate;
 }
 
 /** 一组卡池中结束时间最晚的那个 */
@@ -136,31 +137,34 @@ export const daysSortValue = (info) => (info.live ? 0 : (info.days ?? -1));
 /**
  * 表格真正显示用的「最后一次」信息 —— 在 `endInfo()` 之上套一层**「只看中坚」**口径。
  *
- * @param {object} row      统计行（含 `upAll/upMid/shopAll/shopMid/everMid/classicDate`）
+ * @param {object} row      统计行（含 `upAll/upMid/shopAll/shopMid/everMid/excludeDate/classicDate`）
  * @param {'up'|'shop'} which  看「出率提升」还是「商店兑换」
  * @param {string} refDate  参考日期
  * @param {boolean} [midOnly=false] 右栏「中坚寻访只看中坚」开关
  * @returns {{end:string|null, live:boolean, days:number|null, fromClassic:boolean,
  *            banner:object|null}}
- *          `fromClassic` = 该行的天数是**从迁入中坚寻访那天**起算的（界面据此挂 tooltip）
+ *          `fromClassic` = 该行的天数是**从进入中坚寻访那天**起算的（界面据此挂 tooltip）
  *
  * 三种情形：
- *   · 开关关着、或**参考日期那一刻还不属于中坚**（见 `isMidAt`）→ 与以前完全一样（`upAll` / `shopAll`）；
- *   · 开关开着 + 已是中坚 + **有**中坚记录 → 按中坚记录算（与「中坚次数」列同口径）；
- *   · 开关开着 + 已是中坚 + **从未在中坚 UP 过** → 结束时间 `—`、天数自 `classicDate` 起算。
+ *   · 开关关着、或**参考日期那一刻还没离开标准寻访**（见 `isMidAt`）→ 与以前完全一样（`upAll` / `shopAll`）；
+ *   · 开关开着 + 已离开标准寻访 + **有**中坚记录 → 按中坚记录算（与「中坚次数」列同口径）；
+ *   · 开关开着 + 已离开标准寻访 + **从未在中坚 UP 过** → 结束时间 `—`、天数自 `classicDate` 起算。
  *     ⚠️ `classicDate` 缺失时给「无数据」（`days: null`），界面显示 `—`。
- *     （`classicDate > refDate` 这种「回看到迁入之前」已在 `isMidAt` 那一关滤掉，走不到这里。）
+ *     ⚠️ `classicDate > refDate`（回看到入池之前，但已过移出日的那段空档）→ **退回全口径**：
+ *        那时他标准池的记录还在，套「只看中坚」会把 `—` 显示错。
  */
 export function viewEndInfo(row, which, refDate, midOnly = false) {
   const all = which === 'shop' ? row.shopAll : row.upAll;
   const mid = which === 'shop' ? row.shopMid : row.upMid;
-  /* ⚠️ 这里用 `isMidAt(row, refDate)` 而不是 `row.everMid`：参考日期在迁入之前时，
+  /* ⚠️ 这里用 `isMidAt(row, refDate)` 而不是 `row.everMid`：参考日期在移出之前时，
      他当时还在标准寻访，「只看中坚」不该把标准记录也套成中坚口径（否则那一行会显示成「—」，
      与「他那时确实在标准池里有记录」相矛盾）。分组与口径必须同一判据。 */
   if (!midOnly || !isMidAt(row, refDate)) return { ...endInfo(all, refDate), fromClassic: false };
   if (mid.length) return { ...endInfo(mid, refDate), fromClassic: false };
   const cd = row.classicDate || null;
   if (!cd) return { end: null, live: false, days: null, fromClassic: false, banner: null };
+  /* 移出日 ≤ 参考日 < 入池日：这段空档里他没有中坚记录，但标准记录还该按全口径看 */
+  if (cd > refDate) return { ...endInfo(all, refDate), fromClassic: false };
   /* 「结束日当天算 1 天」的口径与 `endInfo` 保持一致（`diffDays + 1`） */
   return { end: null, live: false, days: diffDays(refDate, cd) + 1, fromClassic: true, banner: null };
 }
@@ -175,12 +179,13 @@ export function viewEndInfo(row, which, refDate, midOnly = false) {
  * @param {string} ctx.refDate          参考日期 YYYY-MM-DD
  * @param {(op:object)=>string|null} ctx.relDateOf 取当前服务器实装日
  * @param {boolean} [ctx.includeClafesUp=false]    中坚甄选是否计入**出率提升**
- * @param {(op:object)=>string|null} [ctx.classicDateOf] 取「迁入中坚寻访」日（**只看中坚**用）
+ * @param {(op:object)=>string|null} [ctx.classicDateOf] 取「进入中坚寻访」日（**只看中坚**的天数基准）
+ * @param {(op:object)=>string|null} [ctx.excludeDateOf] 取「离开标准寻访」日（中坚/标准**分组切点**）
  * @returns {{ visible:Array, map:object }}
  */
 export function computeStats({
   banners, categories, operatorByName, operatorIndex, refDate, relDateOf,
-  includeClafesUp = false, classicDateOf = () => null,
+  includeClafesUp = false, classicDateOf = () => null, excludeDateOf = () => null,
 }) {
   const visible = banners.filter((b) => b.startDate <= refDate);
   const map = {};
@@ -192,7 +197,8 @@ export function computeStats({
       name,
       rarity: operatorIndex[name] ? operatorIndex[name].rarity : 5,
       releaseDate: relDateOf(op),
-      classicDate: classicDateOf(op),   // 「迁入中坚寻访」日（只看中坚时的兜底基准）
+      classicDate: classicDateOf(op),   // 「进入中坚寻访」日（只看中坚时的兜底基准）
+      excludeDate: excludeDateOf(op),   // 「离开标准寻访」日（中坚/标准分组切点）
       everMid: false,
       upAll: [], upMid: [], upStd: [],
       shopAll: [], shopMid: [], shopStd: [],
@@ -228,6 +234,7 @@ export function computeStats({
     map[name].everMid = op ? isMidOp(op) : false;
     map[name].releaseDate = relDateOf(op);
     map[name].classicDate = classicDateOf(op);
+    map[name].excludeDate = excludeDateOf(op);
   }
 
   return { visible, map };

@@ -22,7 +22,7 @@ import {
 import { computeUpHistory, typesWithoutShop } from '../src/lib/upHistory.js';
 import {
   buildUpTimeline, monthIndexOf, monthLabel, monthStartDate, minInnerWidth, chartHeight, TL,
-  barFillOf, cutMonthOf,
+  barFillOf, cutMonthOf, enterMonthOf,
 } from '../src/lib/upTimeline.js';
 import { bannerRows, emptyFilters } from '../src/lib/banners.js';
 import { ensurePinyin, matchOperator, searchOperators } from '../src/lib/opSearch.js';
@@ -111,10 +111,14 @@ for (const op of Object.values(rawOperators)) operators[op.scName] = op;
 
 /* ⚠️ 2026-10-12 起「迁入中坚寻访日」字段从 `classicDate` 改名为 **`scClassicDate`**
    （与 `constants.js` 的 `SERVER_CLASSIC_FIELD` 同步）。
+   ⚠️ 2026-12-20 拆成两个日期：`*ExcludeDate` = 离开标准/限定寻访日（**分组切点**）、
+      `*ClassicDate` = 进入中坚寻访日（横条第二分界 + 「只看中坚」天数基准）。
    ⚠️ 定义在**文件开头**是因为下面的「卡池统计」也要用它 —— 分组（`isMidAt`）和
-      「只看中坚」口径都依赖这一列，不传的话 `classicDate` 全是 null、分组会退化成 `everMid`。 */
+      「只看中坚」口径都依赖这一列，不传的话 `excludeDate` 全是 null、分组会退化成 `everMid`。 */
 const CLASSIC_FIELD = { sc: 'scClassicDate', en: 'enClassicDate', tc: 'tcClassicDate' };
 const classicDateOf = (op) => (op ? op[CLASSIC_FIELD.sc] || null : null);
+const EXCLUDE_FIELD = { sc: 'scExcludeDate', en: 'enExcludeDate', tc: 'tcExcludeDate' };
+const excludeDateOf = (op) => (op ? op[EXCLUDE_FIELD.sc] || null : null);
 
 const banners = Object.keys(bannerMap).map((id) => ({ id, ...bannerMap[id] }));
 /* 本服卡池的**完整跨度** [最早开始日, 最晚结束日] —— 就是**卡池列表**右栏日期框的默认值
@@ -135,9 +139,10 @@ const relDateOf = (op) => (op ? op.scReleaseDate || null : null);
 const refDate = meta.generatedAt;
 const { visible, map } = computeStats({
   banners, categories, operatorByName: operators, operatorIndex, refDate, relDateOf,
-  /* ⚠️ 必须传 —— 少了它 `classicDate` 全是 null，下面「按参考日期分中坚 / 标准」那组断言
-     会退化成「永远算中坚」，等于没测（2026-10-31 踩过）。 */
-  classicDateOf,
+  /* ⚠️ 两个都必须传 —— 少了它们 `classicDate` / `excludeDate` 全是 null，
+     下面「按参考日期分中坚 / 标准」那组断言会退化成「永远算中坚」，等于没测（2026-10-31 踩过）。
+     切点用 `excludeDate`（离开标准寻访），`classicDate` 只作「只看中坚」的天数基准。 */
+  classicDateOf, excludeDateOf,
 });
 const rows = Object.values(map);
 
@@ -1107,6 +1112,10 @@ if (fs.existsSync(path.join(RES_DIR, 'banners_en.json'))) {
 
 check('干员表带 enName 字段', Object.values(rawOperators).every((o) => 'enName' in o), true);
 check('干员表带 enClassicDate 字段', Object.values(rawOperators).every((o) => 'enClassicDate' in o), true);
+check('干员表带 enExcludeDate 字段', Object.values(rawOperators).every((o) => 'enExcludeDate' in o), true);
+/* ⚠️ 2026-12-20 起「离开标准寻访日」单独成列（`*ExcludeDate`），`*ClassicDate` 只表示「进入中坚寻访日」。 */
+check('干员表带 scExcludeDate / scClassicDate 字段',
+  Object.values(rawOperators).every((o) => 'scExcludeDate' in o && 'scClassicDate' in o), true);
 
 /* ---------------- 繁中服（banners_tc.json，由资源仓库的 fetch-data-tc.mjs 从金山在线表格读出）---------------- */
 
@@ -1222,6 +1231,7 @@ if (fs.existsSync(path.join(RES_DIR, 'banners_tc.json'))) {
 
 check('干员表带 tcReleaseDate 字段', Object.values(rawOperators).every((o) => 'tcReleaseDate' in o), true);
 check('干员表带 tcClassicDate 字段', Object.values(rawOperators).every((o) => 'tcClassicDate' in o), true);
+check('干员表带 tcExcludeDate 字段', Object.values(rawOperators).every((o) => 'tcExcludeDate' in o), true);
 
 /* ---------------- 中坚转入日期：国际服 / 繁中服按批次表硬编码 ----------------
    wiki.gg 与繁中资料页都没有「该干员何时转入中坚寻访」这个字段，所以 en / tc 的
@@ -1235,25 +1245,29 @@ check('干员表带 tcClassicDate 字段', Object.values(rawOperators).every((o)
     pathToFileURL(path.join(RES_DIR, '..', 'scripts', 'lib', 'mid-batches.mjs')).href
   )).MID_BATCHES;
   const FIELD = { en: 'enClassicDate', tc: 'tcClassicDate' };
+  const EXCLUDE = { en: 'enExcludeDate', tc: 'tcExcludeDate' };
   for (const [server, cfg] of Object.entries(MID_BATCHES)) {
     const relKey = cfg.releaseKey;
     const rows = Object.values(operators);
-    /* ① classicDate 不能早于该服实装日（「转入中坚」比「实装」还早，逻辑上不可能） */
-    check(`${server}：中坚转入日期 ≥ 该服实装日`,
-      rows.every((o) => !o[FIELD[server]] || !o[relKey] || o[FIELD[server]] >= o[relKey]), true);
+    /* ① 两个日期都不能早于该服实装日（「移出标准池」/「转入中坚」比「实装」还早，逻辑上不可能）
+       ⚠️ 不查 exclude 与 enter 的先后：国际服「1.5 批」是特例（10-27 移出、按用户记录 10-24 与第 1 批
+       同期入池），两者本来就不满足 exclude ≤ enter。 */
+    check(`${server}：中坚移出 / 转入日期都 ≥ 该服实装日`,
+      rows.every((o) => (!o[FIELD[server]] || !o[relKey] || o[FIELD[server]] >= o[relKey])
+        && (!o[EXCLUDE[server]] || !o[relKey] || o[EXCLUDE[server]] >= o[relKey])), true);
     /* ② 限定干员一律 null（中坚寻访池不含限定干员） */
-    check(`${server}：限定干员没有中坚转入日期`,
-      rows.filter((o) => o.isLimited).every((o) => !o[FIELD[server]]), true);
-    /* ③ 已实装、非限定、且实装日 ≤ 最后一段上界的干员必须有值（批次表漏一段就会红）。
+    check(`${server}：限定干员没有中坚移出 / 转入日期`,
+      rows.filter((o) => o.isLimited).every((o) => !o[FIELD[server]] && !o[EXCLUDE[server]]), true);
+    /* ③ 已实装、非限定、且实装日 ≤ 最后一段上界的干员必须两个日期都有（批次表漏一段就会红）。
        ⚠️ 「被 overrides 显式置 null 的特例段」除外 —— 国际服 2023-01-13 实装的鸿雪 / 晓歌落在
-       第 4 批区间内，但至今未转入中坚（`date: null`），那是**声明过的**例外，不是漏判。 */
+       第 4 批区间内，但至今未转入中坚（`enter: null`），那是**声明过的**例外，不是漏判。 */
     const lastTo = cfg.batches[cfg.batches.length - 1].to;
     const nulledByOverride = (rel) => cfg.overrides.some(
-      (o) => !o.date && rel >= o.from && rel <= o.to,
+      (o) => !o.enter && rel >= o.from && rel <= o.to,
     );
-    check(`${server}：落在批次区间内的非限定干员都有中坚转入日期（显式置 null 的特例除外）`,
+    check(`${server}：落在批次区间内的非限定干员都有中坚移出 / 转入日期（显式置 null 的特例除外）`,
       rows.filter((o) => !o.isLimited && o[relKey] && o[relKey] <= lastTo && !nulledByOverride(o[relKey]))
-        .every((o) => o[FIELD[server]]), true);
+        .every((o) => o[FIELD[server]] && o[EXCLUDE[server]]), true);
     /* ④ 批次区间首尾相接且有序：第 1 段无下界，之后每段 from = 上一段 to
        （相邻两段**共界当天**，因此同一天实装的干员归前一批） */
     check(`${server}：批次区间首尾相接且有序`,
@@ -1263,10 +1277,10 @@ check('干员表带 tcClassicDate 字段', Object.values(rawOperators).every((o)
     check(`${server}：特例区间都落在某个批次区间内`,
       cfg.overrides.every((o) => cfg.batches.some((b) => (!b.from || o.from >= b.from) && o.to <= b.to)), true);
     /* ⑥ 批次日期递增（批次表按时间追加，乱序说明写错了）。
-       ⚠️ **只查 batches**：特例段（国际服「1.5 批」2023-10-27）本来就比它所属的第 1 批晚 14 天，
-       混在一起比必然红 —— 特例的语义是「那批之后补上」，不是新批次。 */
+       ⚠️ **只查 batches**，且按入池日 `enter` 比：特例段（国际服「1.5 批」2023-10-27 移出）
+       本来就比它所属的第 1 批晚，混在一起比必然红 —— 特例的语义是「那批之后补上」，不是新批次。 */
     check(`${server}：批次日期递增`,
-      cfg.batches.every((s, i) => !i || cfg.batches[i - 1].date <= s.date), true);
+      cfg.batches.every((s, i) => !i || cfg.batches[i - 1].enter <= s.enter), true);
   }
 }
 /* 三个服务器各有自己的「数据更新日」（左栏展示用） */
@@ -1707,12 +1721,12 @@ check('修正后必然满足 开始 < 结束',
 
 /* ---------------- UP 历史一览 ---------------- */
 /* ⚠️ `CLASSIC_FIELD` / `classicDateOf` **定义已上移到文件开头**（算了卡池统计那里要用）——
-   下面「横条两段色」与「隐藏已属中坚」两组断言共用同一份。 */
+   下面「横条三段色」与「隐藏已属中坚」两组断言共用同一份。 */
 
 const upAll = computeUpHistory({ banners, categories, operatorByName: operators, relDateOf });
-/* 带「迁入中坚」日期的那一版（行数与顺序应与 upAll 一致，只是多了 classicDate） */
+/* 带「中坚日期」的那一版（行数与顺序应与 upAll 一致，只是多了 excludeDate / classicDate） */
 const upWithMid = computeUpHistory({
-  banners, categories, operatorByName: operators, relDateOf, classicDateOf,
+  banners, categories, operatorByName: operators, relDateOf, classicDateOf, excludeDateOf,
 });
 check('UP 历史：六星 / 五星干员数', `${upAll.six.length}/${upAll.five.length}`, '95/115');
 check('UP 历史：已排除限定干员（合计 = 全部 5/6 星 − 27 位限定）', upAll.all.length, 210);
@@ -1734,21 +1748,26 @@ check('UP 历史：默认按实装日升序',
     || (upAll.all[i - 1].releaseDate || '9999') <= (r.releaseDate || '9999')), true);
 check('UP 历史：条形起点（实装日）都有值', upAll.all.every((r) => !!r.releaseDate), true);
 
-/* ---- 行里的「迁入中坚」日期（2026-10-29 横条两段色的依据）---- */
-check('UP 历史：不传 classicDateOf 时 classicDate 一律为 null（旧调用行为不变）',
-  upAll.all.every((r) => r.classicDate === null), true);
-check('UP 历史：classicDate = 当前服「迁入中坚」字段（没有则 null）',
+/* ---- 行里的两个「中坚日期」（2026-10-29 横条两段色 → 2026-12-20 三段色的依据）---- */
+check('UP 历史：不传日期取值器时 excludeDate / classicDate 一律为 null（旧调用行为不变）',
+  upAll.all.every((r) => r.classicDate === null && r.excludeDate === null), true);
+check('UP 历史：classicDate = 当前服「进入中坚寻访」字段（没有则 null）',
   upWithMid.all.every((r) => r.classicDate === (classicDateOf(operators[r.name]) || null)), true);
-check('UP 历史：传不传 classicDateOf 都不影响行数 / 顺序',
+check('UP 历史：excludeDate = 当前服「离开标准寻访」字段（没有则 null）',
+  upWithMid.all.every((r) => r.excludeDate === (excludeDateOf(operators[r.name]) || null)), true);
+check('UP 历史：传不传日期取值器都不影响行数 / 顺序',
   `${upWithMid.all.length}|${upWithMid.all.map((r) => r.name).join(',')}`,
   `${upAll.all.length}|${upAll.all.map((r) => r.name).join(',')}`);
-/* 写死一个已知批次（历史事实，稳定）：艾雅法拉 2023-03-30 那一批迁入中坚 */
-check('UP 历史：艾雅法拉的迁入中坚日期（2023-03-30 批）',
-  upWithMid.all.find((r) => r.name === '艾雅法拉')?.classicDate, '2023-03-30');
-/* ⚠️ 这条是下面「SSR 里能看到两段色」的**前提**：没有这种行，双色断言就该直接红并指向数据。
-   区间取 [实装日, lastDate] —— 迁入日晚于最后一次 UP 的（国服现有 3 位）整条仍是单色。 */
-check('UP 历史：至少一位六星的迁入日落在横条区间内（两段色可见的前提）',
-  upWithMid.six.some((r) => r.classicDate && r.releaseDate
+/* 写死一个已知批次（历史事实，稳定）：艾雅法拉那一批 2023-03-30 移出标准池、2023-04-06 进入中坚寻访
+   ⚠️ 2026-12-20 切口径：`classicDate` 现在是**入池日**（以前存的是移出日） */
+check('UP 历史：艾雅法拉的移出 / 入池日期（2023-03-30 → 2023-04-06）',
+  `${upWithMid.all.find((r) => r.name === '艾雅法拉')?.excludeDate}`
+  + `|${upWithMid.all.find((r) => r.name === '艾雅法拉')?.classicDate}`,
+  '2023-03-30|2023-04-06');
+/* ⚠️ 这条是下面「SSR 里能看到三段色」的**前提**：没有这种行，三色断言就该直接红并指向数据。
+   区间取 [实装日, lastDate] —— 移出日晚于最后一次 UP 的（国服现有 3 位）整条仍是单色。 */
+check('UP 历史：至少一位六星的「移出→入池」落在横条区间内（三段色可见的前提）',
+  upWithMid.six.some((r) => r.excludeDate && r.classicDate && r.releaseDate
     && r.classicDate > r.releaseDate && r.classicDate <= r.lastDate), true);
 
 /* UP 历史的日期框默认 = [最早卡池开始日, 今天]（bannerTodayRange），它同时决定横轴范围与
@@ -1828,40 +1847,42 @@ check('UP 历史：没有标记的干员不占行（只看进店时排除了未�
   upShop.all.every((r) => r.marks.length > 0), true);
 
 /* ---------------- UP 历史：右栏「隐藏在结束日期已属中坚的干员」 ----------------
-   判据 = 当前服务器「进入中坚寻访」的日期 ≤ 判据时点（右栏结束日期，未设则按今天）。
+   判据 = 当前服务器「**离开标准寻访**」的日期（`*ExcludeDate`）≤ 判据时点（右栏结束日期，未设则按今天）。
+   ⚠️ 2026-12-20 切口径：以前用「进入中坚」日，比移出日晚 7~20 天；既然已经离开标准池，
+      这段空档里他两边都抽不到，就该算「已属中坚」。
    ⚠️ 关键在**判据时点用什么**：设得越晚，被判成「已属中坚」的干员越多。
    这里用两个时点对比，既验功能也验「时点取自 range.to」这件事。 */
-/* ⚠️ `CLASSIC_FIELD` / `classicDateOf` 已在上面「UP 历史一览」开头定义（两段色那组也用），这里不再重复。 */
+/* ⚠️ `CLASSIC_FIELD` / `classicDateOf` / `EXCLUDE_FIELD` 已在上面「UP 历史一览」开头定义，这里不再重复。 */
 const upAllNoCut = computeUpHistory({
-  banners, categories, operatorByName: operators, relDateOf, classicDateOf, hideMid: true,
+  banners, categories, operatorByName: operators, relDateOf, classicDateOf, excludeDateOf, hideMid: true,
 });
 const upCutEarly = computeUpHistory({
-  banners, categories, operatorByName: operators, relDateOf, classicDateOf, hideMid: true, today: '2024-01-01',
+  banners, categories, operatorByName: operators, relDateOf, classicDateOf, excludeDateOf, hideMid: true, today: '2024-01-01',
 });
 const upCutLate = computeUpHistory({
-  banners, categories, operatorByName: operators, relDateOf, classicDateOf, hideMid: true, today: '2026-10-01',
+  banners, categories, operatorByName: operators, relDateOf, classicDateOf, excludeDateOf, hideMid: true, today: '2026-10-01',
 });
 check('UP 历史：不勾选时不受「已属中坚」影响',
   upAllNoCut.all.length, upAll.all.length);
 check('UP 历史：勾选后行数变少', upCutEarly.all.length < upAll.all.length, true);
 check('UP 历史：判据时点越晚，被隐藏的越多',
   upCutLate.all.length < upCutEarly.all.length, true);
-check('UP 历史：勾选后留下的干员，判据时点都还没进中坚',
+check('UP 历史：勾选后留下的干员，判据时点都还没离开标准寻访',
   upCutLate.all.every((r) => {
-    const mid = classicDateOf(operators[r.name]);
-    return !mid || mid > '2026-10-01';
+    const ex = excludeDateOf(operators[r.name]);
+    return !ex || ex > '2026-10-01';
   }), true);
 /* range.to 优先于 today —— 这是用户确认的口径（判据时点取右栏的结束日期）。
    ⚠️ 不能拿总数比：`range` 本身还会过滤「范围内没有标记的干员」。
-   直接看**留下来的行**：判据时点若真取了 range.to，就不可能留下 classicDate ≤ range.to 的干员。 */
+   直接看**留下来的行**：判据时点若真取了 range.to，就不可能留下 excludeDate ≤ range.to 的干员。 */
 const upCutByRange = computeUpHistory({
-  banners, categories, operatorByName: operators, relDateOf, classicDateOf, hideMid: true,
+  banners, categories, operatorByName: operators, relDateOf, classicDateOf, excludeDateOf, hideMid: true,
   today: '2026-10-01', range: { from: '', to: '2024-01-01' },
 });
 check('UP 历史：判据时点取右栏结束日期（优先于今天）',
   upCutByRange.all.length > 0 && upCutByRange.all.every((r) => {
-    const mid = classicDateOf(operators[r.name]);
-    return !mid || mid > '2024-01-01';
+    const ex = excludeDateOf(operators[r.name]);
+    return !ex || ex > '2024-01-01';
   }), true);
 
 /* ---------------- 卡池列表：寻访筛选改成多选（空 = 全部） ---------------- */
@@ -2101,12 +2122,15 @@ check('时间轴：设时间范围后标记也被裁掉（只留范围内的）'
   tlRange.markCount < tlFull.markCount, true);
 check('最小宽度：随跨度缩放（范围越窄越窄）',
   minInnerWidth(tlRange.xMin, tlRange.xMax) < minInnerWidth(tlFull.xMin, tlFull.xMax), true);
-/* 口径是「1 天 = 1px」（用户指定，不管标签会不会重叠） */
-check('最小宽度 = 名字列 + 天数×1px + 左右内缩',
+/* 口径是「1 天 = 1.5px」（2026-12-20 由 1px 调来，让 14 天卡池的横条不短于头像直径） */
+check('最小宽度 = 名字列 + 天数×dayPx + 左右内缩',
   minInnerWidth(tlFull.xMin, tlFull.xMax),
   TL.nameW + TL.padLeft + TL.padRight
     + diffDays(monthStartDate(tlFull.xMax), monthStartDate(tlFull.xMin)) * TL.dayPx);
-check('最小宽度口径：1 天 1px', TL.dayPx, 1);
+check('最小宽度口径：1 天 1.5px', TL.dayPx, 1.5);
+/* 🔴 这条是 2026-12-20 调 dayPx / 头像直径的**目的**本身：最短的常规卡池（14 天）横条
+   恰好和头像圆等宽（21px）。别改成「约等于」—— 21 与 20 差 1px 用户都会立刻看出来。 */
+check('横条最短常规长度（14 天）= 头像直径', 14 * TL.dayPx, TL.mark);
 /* ⚠️ 别写死天数（每加一期就往外长，2026-11-13 就因为从 2740 天变成 2917 而误报）——
    改成验证「范围确实覆盖了数据里的最早开池 ~ 最晚关池」，这条才不随数据漂移。 */
 {
@@ -2126,39 +2150,58 @@ check('刻度条与表体的 x 轴范围一致',
   `${tlFull.axisOption.xAxis.min}-${tlFull.axisOption.xAxis.max}`
   === `${tlFull.bodyOption.xAxis.min}-${tlFull.bodyOption.xAxis.max}`, true);
 
-/* ---------------- 横条两段色：迁入中坚前 / 后（2026-10-29 用户加） ----------------
-   口径：以行的 `classicDate` 为界硬切 —— 左 `TL.barStd`、右 `TL.barMid`。
+/* ---------------- 横条三段色：标准 / 空档（更浅色）/ 中坚（2026-12-20 用户加中间段） ----------------
+   口径：以行的 `excludeDate`（离开标准寻访）与 `classicDate`（进入中坚寻访）为界硬切 ——
+   左 `TL.barStd`、中间 `TL.barGap`（**比标准段更浅，不是透明**；用户先要透明、随后改浅色）、右 `TL.barMid`。
    ⚠️ 渐变默认按**元素 bbox** 定位（zrender `global:false`），所以 offset 必须相对
       **裁剪后的最终矩形**算 —— 下面「offset 相对最终矩形」那条就是守这个的。 */
-check('横条两段色常量（迁入前 / 之后）', `${TL.barStd}/${TL.barMid}`, '#e3edfa/#bfe3f7');
-check('barFillOf：无迁入日（cutPx = NaN）→ 整条迁入前色', barFillOf(100, 400, NaN), TL.barStd);
-check('barFillOf：分界在左边界左侧（t<0）→ 整条中坚色', barFillOf(100, 400, 60), TL.barMid);
-check('barFillOf：分界正好在左边界（t=0）→ 整条中坚色', barFillOf(100, 400, 100), TL.barMid);
-check('barFillOf：分界正好在右边界（t=1）→ 整条迁入前色', barFillOf(100, 400, 500), TL.barStd);
+check('横条三段色常量（标准 / 空档更浅 / 中坚）',
+  `${TL.barStd}/${TL.barGap}/${TL.barMid}`, '#e3edfa/#f4f9ff/#bfe3f7');
+check('barFillOf：无移出日（cutPx = NaN）→ 整条标准色', barFillOf(100, 400, NaN), TL.barStd);
+check('barFillOf：分界在左边界左侧（t<0）→ 整条空档色（已移出、未入池）', barFillOf(100, 400, 60), TL.barGap);
+check('barFillOf：分界正好在左边界（t=0）→ 整条空档色', barFillOf(100, 400, 100), TL.barGap);
+check('barFillOf：分界正好在右边界（t=1）→ 整条标准色', barFillOf(100, 400, 500), TL.barStd);
 check('barFillOf：宽度非正 → 退化成单色（防御）', barFillOf(100, 0, 150), TL.barStd);
-check('barFillOf：分界在条内 → 硬切渐变（4 段 stop，中间两个 offset 相等）', (() => {
-  const f = barFillOf(100, 400, 200);
+check('barFillOf：两分界都在条内 → 硬切渐变（6 段 stop，标准→空档→中坚）', (() => {
+  const f = barFillOf(100, 400, 200, 300);
   return JSON.stringify(f);
 })(), JSON.stringify({
   type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
   colorStops: [
     { offset: 0, color: '#e3edfa' },
     { offset: 0.25, color: '#e3edfa' },
-    { offset: 0.25, color: '#bfe3f7' },
+    { offset: 0.25, color: '#f4f9ff' },
+    { offset: 0.5, color: '#f4f9ff' },
+    { offset: 0.5, color: '#bfe3f7' },
     { offset: 1, color: '#bfe3f7' },
   ],
 }));
 check('barFillOf：offset 相对**最终矩形**（同一个 cutPx，x 一变结果就变）',
-  `${barFillOf(100, 400, 200).colorStops[1].offset}|${barFillOf(200, 200, 250).colorStops[1].offset}`,
+  `${barFillOf(100, 400, 200, 300).colorStops[1].offset}|${barFillOf(200, 200, 250, 350).colorStops[1].offset}`,
   '0.25|0.25');
 /* ⚠️ 最短的条（被裁到 2px）也要给出合法 offset，不能 NaN / 越界 */
-check('barFillOf：最小 2px 条宽下 offset 仍合法', barFillOf(100, 2, 101).colorStops[1].offset, 0.5);
-check('cutMonthOf：等于 monthIndexOf(classicDate)，空值为 NaN',
-  cutMonthOf({ classicDate: '2023-03-30' }) === monthIndexOf('2023-03-30')
-  && Number.isNaN(cutMonthOf({ classicDate: null }))
+check('barFillOf：最小 2px 条宽下 offset 仍合法', barFillOf(100, 2, 101, 101.5).colorStops[1].offset, 0.5);
+/* 国际服鸿雪、晓歌这类「已移出、至今没转入中坚」：空档色必须**延续到条尾**，不能回退成中坚色 */
+check('barFillOf：无入池日（enterPx 缺失）→ 空档色延续到条尾', (() => {
+  const f = barFillOf(100, 400, 200);
+  return `${f.colorStops.length}|${f.colorStops[f.colorStops.length - 1].color}`;
+})(), `4|${TL.barGap}`);
+/* 国际服「1.5 批」脏数据（2023-10-27 移出、2023-10-24 入池）：入池早于移出 → 视作没有空档 */
+check('barFillOf：入池早于移出（1.5 批）→ 标准后直接中坚', (() => {
+  const f = barFillOf(100, 400, 200, 150);
+  return `${f.colorStops.length}|${f.colorStops[2].color}`;
+})(), `4|${TL.barMid}`);
+check('cutMonthOf：等于 monthIndexOf(excludeDate)，空值为 NaN',
+  cutMonthOf({ excludeDate: '2023-03-30' }) === monthIndexOf('2023-03-30')
+  && Number.isNaN(cutMonthOf({ excludeDate: null }))
+  && Number.isNaN(cutMonthOf({ classicDate: '2023-04-06' }))
   && Number.isNaN(cutMonthOf({})), true);
+check('enterMonthOf：等于 monthIndexOf(classicDate)，空值为 NaN',
+  enterMonthOf({ classicDate: '2023-04-06' }) === monthIndexOf('2023-04-06')
+  && Number.isNaN(enterMonthOf({ classicDate: null }))
+  && Number.isNaN(enterMonthOf({ excludeDate: '2023-03-30' })), true);
 
-/* 真跑一遍 renderItem（伪 api）：有迁入日的行出渐变、没迁入日的行出单色字符串。
+/* 真跑一遍 renderItem（伪 api）：两分界都有的行出 6 段渐变、没移出日的行出单色字符串。
    伪坐标：x 从 12 起、1 个月 30px、行高 26（只要线性一致即可，不必等于真实宽度）。 */
 {
   const tlMidView = buildUpTimeline({ rows: upWithMid.six, operatorByName: operators });
@@ -2170,12 +2213,13 @@ check('cutMonthOf：等于 monthIndexOf(classicDate)，空值为 NaN',
     { coordSys, dataIndex: i },
     { value: (k) => (k === 1 ? i : 0), coord: ([mi, row]) => [xOf(mi), 13 + row * 26] },
   );
-  const idxCut = upWithMid.six.findIndex((r) => r.classicDate && r.releaseDate
-    && r.classicDate > r.releaseDate && r.classicDate <= r.lastDate);
-  const idxPlain = upWithMid.six.findIndex((r) => !r.classicDate);
-  check('时间轴：有迁入日的行 → 横条是 4 段 stop 的渐变',
-    renderBar(idxCut).style.fill.colorStops.length, 4);
-  check('时间轴：无迁入日的行 → 横条是单色字符串（与改造前一致）',
+  const idxCut = upWithMid.six.findIndex((r) => r.excludeDate && r.classicDate && r.releaseDate
+    && r.excludeDate > r.releaseDate && r.excludeDate <= r.lastDate
+    && r.classicDate > r.excludeDate && r.classicDate <= r.lastDate);
+  const idxPlain = upWithMid.six.findIndex((r) => !r.excludeDate);
+  check('时间轴：移出、入池都在区间内的行 → 横条是 6 段 stop 的渐变',
+    renderBar(idxCut).style.fill.colorStops.length, 6);
+  check('时间轴：没有移出日的行 → 横条是单色字符串（与改造前一致）',
     renderBar(idxPlain).style.fill, TL.barStd);
 }
 
@@ -2293,41 +2337,46 @@ if (hasProto) {
 /* ---------------- 「按参考日期看历史」：中坚 / 标准的分组要跟着动 ----------------
    2026-10-31 用户报的 bug：参考日期调到去年时，2026-03 才迁入中坚的那批**依然显示在中坚表**里。
    原因是分组用了 `row.everMid`（= **现在**是否属于中坚体系），完全不看参考日期。
-   判据改成 `isMidAt(row, refDate)`（`classicDate <= refDate`）—— 迁入日之前他还在标准寻访。 */
+   判据改成 `isMidAt(row, refDate)` —— 2026-12-20 起用「**离开标准寻访**日」（`excludeDate <= refDate`），
+   离开标准池那天起就不再算标准干员（入池日比它晚 7~20 天，只作「只看中坚」的天数基准）。 */
 {
   const midOps = rows.filter((r) => r.everMid);
-  check('分组：中坚体系里既有「早就迁入」也有「后来才迁入」的（否则这组断言没有区分力）',
-    new Set(midOps.map((r) => r.classicDate)).size >= 2, true);
+  check('分组：中坚体系里既有「早就移出」也有「后来才移出」的（否则这组断言没有区分力）',
+    new Set(midOps.map((r) => r.excludeDate)).size >= 2, true);
 
-  /* 拿 2025-06-01 当「去年」的参考日期：那时 2026-03 那批还没迁入 */
+  /* 拿 2025-06-01 当「去年」的参考日期：那时 2026-03 那批还没移出标准池 */
   const CUT = '2025-06-01';
-  const late = midOps.filter((r) => r.classicDate && r.classicDate > CUT);
-  const early = midOps.filter((r) => r.classicDate && r.classicDate <= CUT);
-  check('分组：确实有一批干员在 2025-06-01 时还没迁入中坚', late.length > 0, true);
+  const late = midOps.filter((r) => r.excludeDate && r.excludeDate > CUT);
+  const early = midOps.filter((r) => r.excludeDate && r.excludeDate <= CUT);
+  check('分组：确实有一批干员在 2025-06-01 时还没移出标准池', late.length > 0, true);
   check('分组：这批人 2025-06-01 时**不在**中坚侧',
     late.every((r) => isMidAt(r, CUT) === false), true);
   check('分组：同一批人按最新的参考日期算时**在**中坚侧',
     late.every((r) => isMidAt(r, '2099-12-31') === true), true);
-  check('分组：更早迁入的那批 2025-06-01 时仍是中坚侧',
+  check('分组：更早移出的那批 2025-06-01 时已是中坚侧',
     early.every((r) => isMidAt(r, CUT) === true), true);
+  /* 「移出 → 入池」的空档期：两边都抽不到，应按中坚侧算 */
+  check('分组：已过移出日、还没到入池日 → 中坚侧',
+    isMidAt({ everMid: true, excludeDate: '2023-03-30', classicDate: '2023-04-06' }, '2023-04-01'), true);
 
-  /* 边界：迁入日**当天**就算已迁入（`<=`，不是 `<`），前一天不算 */
+  /* 边界：移出日**当天**就算已移出（`<=`，不是 `<`），前一天不算 */
   const one = late[0];
-  check('分组：迁入日当天就算已迁入（<= 不是 <）', isMidAt(one, one.classicDate), true);
-  check('分组：迁入日前一天还不算中坚',
-    isMidAt(one, shiftDays(one.classicDate, -1)), false);
+  check('分组：移出日当天就算已移出（<= 不是 <）', isMidAt(one, one.excludeDate), true);
+  check('分组：移出日前一天还不算中坚',
+    isMidAt(one, shiftDays(one.excludeDate, -1)), false);
 
-  /* 非中坚干员恒 false；`everMid` 为真但迁入日缺失时保持 true（数据缺陷时别甩回标准表） */
-  check('分组：不属于中坚体系的干员恒为标准侧', isMidAt({ everMid: false, classicDate: null }, CUT), false);
-  check('分组：属于中坚体系但迁入日缺失 → 仍算中坚侧（宁可不动，也不要凭空多出标准记录）',
-    isMidAt({ everMid: true, classicDate: null }, CUT), true);
+  /* 非中坚干员恒 false；`everMid` 为真但移出日缺失时保持 true（数据缺陷时别甩回标准表） */
+  check('分组：不属于中坚体系的干员恒为标准侧', isMidAt({ everMid: false, excludeDate: null }, CUT), false);
+  check('分组：属于中坚体系但移出日缺失 → 仍算中坚侧（宁可不动，也不要凭空多出标准记录）',
+    isMidAt({ everMid: true, excludeDate: null }, CUT), true);
 
-  /* 口径联动：「只看中坚」开关在**迁入之前**不该套到这些干员头上 ——
+  /* 口径联动：「只看中坚」开关在**移出之前**不该套到这些干员头上 ——
      否则标准表里那一行会显示成「—」，与他当时确实在标准池里有记录相矛盾。
      ⚠️ 必须**按 CUT 重新算一份统计**：上面那份 `rows` 是按 `generatedAt` 算的，
         `upAll` 里混着 CUT 之后的卡池，硬套 CUT 会算出负数天数（第一次就踩到了）。 */
   const { map: mapAtCut } = computeStats({
-    banners, categories, operatorByName: operators, operatorIndex, refDate: CUT, relDateOf, classicDateOf,
+    banners, categories, operatorByName: operators, operatorIndex, refDate: CUT, relDateOf,
+    classicDateOf, excludeDateOf,
   });
   const rowAtCut = mapAtCut[one.name];
   const beforeMid = viewEndInfo(rowAtCut, 'up', CUT, true);

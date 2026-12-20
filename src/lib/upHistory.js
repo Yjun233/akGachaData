@@ -17,9 +17,11 @@
  *   **常驻中坚寻访**这两类池子里，按类型再收窄恰恰是有意义的。真正没意义的只是
  *   「选中一个不可能有进店记录的类型」（必然空图）→ 右栏把那几类置灰，判据见 `typesWithoutShop`。
  * - **在某筛选下没有任何记录的干员不占行**（否则勾「只看进店」会出现一排空行）
- * - `hideMid`（右栏勾选框）：隐藏**在「判据时点」已经属于中坚寻访**的干员 ——
- *   即该干员在当前服务器的「进入中坚寻访日期」≤ 判据时点。这类干员的常规轮换早就
+ * - `hideMid`（右栏勾选框）：隐藏**在「判据时点」已经离开标准寻访**的干员 ——
+ *   即该干员在当前服务器的「离开标准寻访日期」（`*ExcludeDate`）≤ 判据时点。这类干员的常规轮换早就
  *   转去中坚池了，留在标准寻访的时间轴上只会干扰视线。
+ *   ⚠️ 判据用**移出日**而不是「进入中坚寻访日」（`*ClassicDate`，后者晚 7~20 天）：
+ *      离开标准池那天起就不再进标准 UP，标准时间轴上不该再出现。
  *   判据时点 = `range.to`（右栏的**结束日期**），没设就按 `today`。
  * - `range`：时间范围。它**同时**决定横轴可视范围与「这位干员占不占行」——
  *   范围内一个标记都没有的干员默认不显示（`null` = 不做这层过滤，
@@ -119,8 +121,11 @@ function sorter(sort) {
  *        时 `releaseDate` 一律为 null、且不做「实装那次不标三角」的压制
  * @param {string[]|null} [ctx.types]  只保留这些卡池类型
  * @param {boolean} [ctx.shopOnly]     只保留进店记录
- * @param {(op:object)=>string|null} [ctx.classicDateOf] 取当前服务器「进入中坚寻访」的日期；
- *        它同时决定 `hideMid` 要不要隐藏该行，并**写进每行的 `classicDate`**（横条分两段色用）
+ * @param {(op:object)=>string|null} [ctx.classicDateOf] 取当前服务器「进入中坚寻访」的日期
+ *        （`*ClassicDate`）；**写进每行的 `classicDate`**，横条右段（中坚色）从这里开始
+ * @param {(op:object)=>string|null} [ctx.excludeDateOf] 取当前服务器「离开标准寻访」的日期
+ *        （`*ExcludeDate`）；它决定 `hideMid` 要不要隐藏该行，并**写进每行的 `excludeDate`**，
+ *        横条从这天起切成空档色（`*ExcludeDate` → `*ClassicDate` 之间两个池子都抽不到）
  * @param {string}  [ctx.today]        真实当天（`range.to` 为空时当判据时点）
  * @param {boolean} [ctx.hideMid]      隐藏「判据时点已属中坚寻访」的干员
  * @param {{from?:string,to?:string}|null} [ctx.range] 横轴可视范围；给了就**同时**
@@ -136,6 +141,7 @@ export function computeUpHistory({
   modulesByOperator = {},
   relDateOf,
   classicDateOf = null,
+  excludeDateOf = null,
   today = '',
   hideMid = false,
   types = null,
@@ -144,7 +150,7 @@ export function computeUpHistory({
   sort = 'release-asc',
 }) {
   const typeSet = types && types.length ? new Set(types) : null;
-  /* 「已属中坚」的判据时点：优先右栏的结束日期，没设就按今天 */
+  /* 「已离开标准寻访」的判据时点：优先右栏的结束日期，没设就按今天 */
   const midCutoff = hideMid ? ((range && range.to) || today || '') : '';
 
   /* 1) 收集每位干员的全部 UP 记录 */
@@ -186,12 +192,14 @@ export function computeUpHistory({
     /* 限定干员整行排除（见文件头的口径说明） */
     if (op?.isLimited) continue;
 
-    /* 本服「迁入常驻中坚寻访」的日期；没有则 null。
-       ⚠️ 只取一次、两处用：① hideMid 的判据 ② 写进行里给横条做两段色（`upTimeline` 的 `barFillOf`） */
+    /* 本服「离开标准寻访」与「进入中坚寻访」的日期；没有则 null（两个日期不同，见 lib/mid-batches.mjs）。
+       ⚠️ 只取一次、两处用：① hideMid 的判据（用 `excludeDate`）② 写进行里给横条做三段色
+          （`upTimeline` 的 `barFillOf`：`barStd` → `barGap`（更浅）→ `barMid`） */
+    const excludeDate = excludeDateOf ? (excludeDateOf(op) || null) : null;
     const classicDate = classicDateOf ? (classicDateOf(op) || null) : null;
 
-    /* 「判据时点已属中坚寻访」→ 整行隐藏（右栏勾选框） */
-    if (midCutoff && classicDate && classicDate <= midCutoff) continue;
+    /* 「判据时点已离开标准寻访」→ 整行隐藏（右栏勾选框） */
+    if (midCutoff && excludeDate && excludeDate <= midCutoff) continue;
 
     r.marks.sort((a, b) => (a.date === b.date
       ? a.bannerId.localeCompare(b.bannerId)
@@ -214,7 +222,9 @@ export function computeUpHistory({
       name: r.name,
       rarity: r.rarity,
       releaseDate: relDateOf ? relDateOf(op) : null,
-      /* 「迁入常驻中坚寻访」日 —— 横条在这天前后用两段色（见 lib/upTimeline.js 的 `barFillOf`） */
+      /* 「离开标准寻访」日 —— 横条从这天起换成空档色（见 lib/upTimeline.js 的 `barFillOf`） */
+      excludeDate,
+      /* 「进入中坚寻访」日 —— 横条从这天起用中坚色（同上） */
       classicDate,
       marks,
       firstDate: marks[0].date,

@@ -2179,7 +2179,8 @@ try {
   check('时间轴 SVG SSR：产出了 SVG（刻度条 + 主体）',
     svgAxis.startsWith('<svg') && svgBody.startsWith('<svg'), true);
   check('时间轴 SVG SSR：主体画出了横条 + 标记', shapes(svgBody) >= 92 * 2, true);
-  check('时间轴 SVG SSR：标记是圆形（简洁模式 = 色圆 + 首字）', count(svgBody, /<circle/g) >= 900, true);
+  check('时间轴 SVG SSR：标记是圆角矩形（胶囊；未放大时宽=高，看起来就是一枚圆）',
+    count(svgBody, /<path[^>]*d="[^"]*A/g) >= 92 * 2, true);
   check('时间轴 SVG SSR：简洁模式标的是干员名首字（不是全名）',
     texts(svgBody).includes('艾') && !svgBody.includes('艾雅法拉'), true);
   check('时间轴 SVG SSR：左侧不再画纵轴名字（名字在 DOM 列里）',
@@ -2187,17 +2188,34 @@ try {
   check('时间轴 SVG SSR：三类大类颜色都出现',
     ['#FFD524', '#0098DC', '#8b5cf6'].every((c) => svgBody.includes(c)), true);
 
-  /* 横条两段色（2026-10-29）：迁入中坚前 `TL.barStd`、之后 `TL.barMid`，**硬切**。
+  /* 横条三段色（2026-10-29 两段；2026-12-20 加中间空档段）：
+     离开标准寻访前 `TL.barStd` → 空档 `TL.barGap`（比标准段更浅）→ 进入中坚后 `TL.barMid`，两处都**硬切**。
      ⚠️ 条数不写死：zrender 按 offset 去重合并 `<linearGradient>`，数据一变条数就变。 */
-  check('时间轴 SVG SSR：横条两段色都出现（迁入中坚前 / 之后）',
-    svgBody.includes(TL.barStd) && svgBody.includes(TL.barMid), true);
-  check('时间轴 SVG SSR：两段色是**同 offset 硬切**（不是渐变过渡）',
-    new RegExp(`offset="([\\d.]+)%" stop-color="${TL.barStd}">\\s*</stop>\\s*<stop offset="\\1%" stop-color="${TL.barMid}"`).test(svgBody), true);
+  check('时间轴 SVG SSR：横条三段色都出现（标准 / 空档更浅 / 中坚）',
+    [TL.barStd, TL.barGap, TL.barMid].every((c) => svgBody.includes(c)), true);
+  /* 空档色必须是**比标准段更浅**的同调蓝灰（2026-12-20 用户定；按相对亮度比，别写死色值顺序） */
+  const lum = (hex) => {
+    const n = parseInt(hex.replace('#', ''), 16);
+    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  check('时间轴 SVG SSR：空档色比标准段更浅（不是透明、也不是中坚色）',
+    lum(TL.barGap) > lum(TL.barStd) && TL.barGap !== TL.barMid, true);
+  const hardCut = (from, to) => new RegExp(
+    `offset="([\\d.]+)%" stop-color="${from}">\\s*</stop>\\s*<stop offset="\\1%" stop-color="${to}">`,
+  ).test(svgBody);
+  check('时间轴 SVG SSR：标准→空档是**同 offset 硬切**（不是渐变过渡）',
+    hardCut(TL.barStd, TL.barGap), true);
+  check('时间轴 SVG SSR：空档→中坚是**同 offset 硬切**（不是渐变过渡）',
+    hardCut(TL.barGap, TL.barMid), true);
   /* 渐变必须相对**元素 bbox**（默认 global:false）—— 若有人补上 global:true，
      坐标会按整张画布算，所有横条的分界点会挤到同一条竖线上。 */
-  check('时间轴 SVG SSR：两段色渐变相对元素 bbox（objectBoundingBox）',
+  check('时间轴 SVG SSR：三段色渐变相对元素 bbox（objectBoundingBox）',
     /gradientUnits="objectBoundingBox"/.test(svgBody), true);
-  check('时间轴 SVG SSR：五星视图同样有中坚浅蓝（两段色不是只有六星才有）',
+  check('时间轴 SVG SSR：五星视图同样有中坚浅蓝（三段色不是只有六星才有）',
     svgFive.includes(TL.barMid), true);
 
   /* 需求 4：刻度落在每个月的 1 号，格式 YYYY-MM，且每个标签位置都有竖线 */
@@ -2220,7 +2238,7 @@ try {
   check('时间轴 SVG SSR：横条在横轴起点被截断（没有图形越过绘图区左边界）',
     limitedMinX >= 11, true);
 
-  /* 最小宽度口径：**1 天 = 1px**（用户指定）。
+  /* 最小宽度口径：**1 天 = 1.5px**（2026-12-20 由 1px 调来，使 14 天卡池的横条不短于头像直径）。
      具体覆盖范围由上面「横轴覆盖全部卡池」那条守 —— 这里不再写死 px 区间。 */
   check('时间轴最小宽度随跨度变化（范围越窄越窄）',
     minInnerWidth(builtRanged.xMin, builtRanged.xMax) < minInnerWidth(built6.xMin, built6.xMax), true);
@@ -2265,8 +2283,8 @@ try {
   check('时间轴：标记是一个 group（外面再套状态就无效了）', item0.type, 'group');
   const first = item0.children[0];
   check('时间轴：标记**第一个**子元素就是外发光（在最底下 → 只在背后晕开）',
-    first.type, 'circle');
-  check('时间轴：外发光画成环而不是实心圆（实心黑圆会把图片模式的半透明头像压黑）',
+    first.type, 'rect');
+  check('时间轴：外发光画成环而不是实心胶囊（实心黑块会把图片模式的半透明头像压黑）',
     first.style.fill, 'none');
   check('时间轴：外发光用纯黑描边', first.style.stroke, '#000');
   check('时间轴：外发光有模糊半径（否则只是硬边黑箍，不是「发光」）',
@@ -2277,8 +2295,38 @@ try {
   check('时间轴：外发光在 emphasis 里把 stroke / fill 写死（否则会被 echarts 提亮改色）',
     first.emphasis.style.stroke === '#000' && first.emphasis.style.fill === 'none', true);
   /* 环的内缘落在标记圆周上 → 环不会压到里面的头像 / 首字，只往外晕 */
-  check('时间轴：外发光环的内缘正好贴在标记圆周上（不往里吃掉头像 / 首字）',
+  check('时间轴：外发光环的内缘正好贴在胶囊边上（不往里吃掉头像 / 首字）',
     first.shape.r - first.style.lineWidth / 2, TL.mark / 2);
+
+  /* 胶囊（2026-12-20 用户定，方案 B「标记浅色底」）：
+     高度 = TL.mark（左端就是一个头像圆），宽度 = MAX(TL.mark, 卡池结束日坐标 − 左边缘)。
+     `fakeApi` 的 coord 是常数 → 时长为 0 → 宽度**至少**是 mark，等价于没放大时的圆。 */
+  const bgRect = (it) => it.children.find((c) => c.type === 'rect' && c.style.fill !== 'none');
+  const bg0 = bgRect(item0);
+  check('时间轴：标记底是圆角矩形，r = 高度一半（左端圆头 = 头像圆）',
+    bg0.shape.r === TL.mark / 2 && bg0.shape.height === TL.mark, true);
+  check('时间轴：没放大时胶囊宽度 = 头像直径（退化成一枚圆）', bg0.shape.width, TL.mark);
+  const ring0 = item0.children.find((c) => c.type === 'rect' && c.style.lineWidth === 2);
+  check('时间轴：大类色描边也沿胶囊走（宽度与底色一致）',
+    ring0.shape.r === TL.mark / 2 && ring0.shape.width === bg0.shape.width, true);
+
+  /* 放大后：coord 给出「结束日 = 起点 + 5000px」，胶囊右端必须落在结束日上 */
+  const mi0 = markSeries.data[0][0];
+  const zoomApi = {
+    value: (i) => [0, i],
+    coord: ([mi]) => [mi === mi0 ? 100 : 5100, 50],
+  };
+  const itemZoom = markSeries.renderItem(
+    { coordSys: { x: 0, width: 4e7 }, dataIndex: 0 }, zoomApi);
+  check('时间轴：放大后胶囊宽度 = 卡池结束日坐标 − 左边缘（21 → 5000）',
+    bgRect(itemZoom).shape.width, 5000);
+
+  /* 右端必须夹在绘图区内，否则最新一期会被裁掉 */
+  const itemClamp = markSeries.renderItem(
+    { coordSys: { x: 0, width: 1000 }, dataIndex: 0 }, zoomApi);
+  const clampRect = bgRect(itemClamp);
+  check('时间轴：胶囊右端夹在绘图区内（不留出 markRight）',
+    clampRect.shape.x + clampRect.shape.width, 1000 - TL.markRight);
   /* 首字必须是**最后一个**画的：外发光、大类色圆环、进店点 / 中坚甄选菱形都在它前面，
      所以谁都盖不住它（用户报的「简洁模式字消失」就是这么修掉的）。 */
   const last = item0.children[item0.children.length - 1];
@@ -2300,6 +2348,38 @@ try {
     gapTexts.length > 100, true);
   check('时间轴 SVG SSR：间隔文案数量不超过候选条数',
     gapTexts.length <= built6.bodyOption.series[2].data.length, true);
+
+  /* 间隔文案的水平落点：必须落在「左胶囊右端 ↔ 右胶囊左端」这段空档的中点。
+     ⚠️ 标记 2026-12-20 起是随卡池时长向右伸长的胶囊，若仍按两个圆心的中点落笔，
+     日期范围一缩小、胶囊一伸长，数字就会整体偏左（少了左胶囊伸出的那一截）。 */
+  const gapSeries = built6.bodyOption.series[2];
+  /* data = [mid, idx, left, leftEnd]（后两项只给这条断言复算端点用） */
+  const gapCase = gapSeries.data
+    .map((d, i) => ({ d, i }))
+    .find(({ d }) => d[3] > d[2] + 0.25);
+  check('时间轴：存在「卡池跨月」的间隔候选（供落点断言用）', !!gapCase, true);
+  let gapX = NaN;
+  let gapExpect = NaN;
+  let gapOld = NaN;
+  if (gapCase) {
+    const [midMI, , leftMI, leftEndMI] = gapCase.d;
+    const rightMI = 2 * midMI - leftMI;
+    const leftStart = leftMI * 100;
+    const rightStart = rightMI * 100;
+    const leftEdge = leftStart + Math.max(TL.mark, leftEndMI * 100 - leftStart);
+    gapExpect = (leftEdge + rightStart) / 2;
+    gapOld = (leftStart + rightStart) / 2 + TL.mark / 2;
+    const gapApi = {
+      coord: ([mi]) => [mi * 100, 50],
+      coordSys: { x: 0, y: 0, width: 4e7, height: 100 },
+    };
+    const it = gapSeries.renderItem({ dataIndex: gapCase.i, coordSys: gapApi.coordSys }, gapApi);
+    gapX = it && it.style ? it.style.x : NaN;
+  }
+  check('时间轴：间隔文案的落点 = 两胶囊之间空档的中点',
+    Number.isFinite(gapX) && Math.abs(gapX - gapExpect) < 0.01, true);
+  check('时间轴：胶囊伸长后，落点比「圆心中点」更靠右（不再偏左）',
+    Number.isFinite(gapX) && gapX - gapOld > 1, true);
 
   /* 切五星 / 图片模式 */
   check('时间轴 SVG SSR：切五星后仍有图形', shapes(svgFive) >= 112 * 2, true);
@@ -3216,7 +3296,7 @@ try {
       && !/function tagOf/.test(
         fs.readFileSync(path.join(ROOT, 'src/components/CustomBannerDialog.vue'), 'utf8'),
       )
-      && /midTag\(site\.classicDateOf\(op\), site\.today\)/.test(opSrc3)
+      && /midTag\(site\.excludeDateOf\(op\), site\.today\)/.test(opSrc3)
       && count(html, /class="optag/g) === 0, true);
   }
 
@@ -3427,18 +3507,24 @@ try {
     const drawerSrc = fs.readFileSync(path.join(ROOT, 'src/components/FilterDrawer.vue'), 'utf8');
     const copySrc = fs.readFileSync(path.join(ROOT, 'src/lib/tableCopy.js'), 'utf8');
     const statsViewSrc = fs.readFileSync(path.join(ROOT, 'src/views/StatsView.vue'), 'utf8');
-    check('只看中坚：computeStats 收 `classicDateOf` 并把迁入日挂到行上（`classicDate`）',
-      /classicDateOf = \(\) => null/.test(statsLib) && /classicDate: classicDateOf\(op\)/.test(statsLib), true);
+    check('只看中坚：computeStats 收 `classicDateOf` / `excludeDateOf`，两个日期都挂到行上',
+      /classicDateOf = \(\) => null/.test(statsLib)
+      && /excludeDateOf = \(\) => null/.test(statsLib)
+      && /classicDate: classicDateOf\(op\)/.test(statsLib)
+      && /excludeDate: excludeDateOf\(op\)/.test(statsLib), true);
+    check('只看中坚：分组切点用「离开标准寻访日」`excludeDate`（不是入池日 `classicDate`）',
+      /const ex = row\.excludeDate \|\| null/.test(statsLib), true);
     check('只看中坚：表格用 `viewEndInfo`（不是裸 `endInfo`）算那两组列',
       /import \{ viewEndInfo \} from '\.\.\/lib\/stats\.js'/.test(statTblSrc)
       && !/import \{ endInfo \}/.test(statTblSrc)
       && /viewEndInfo\(r, 'up', refDate\.value, midOnly\.value\)/.test(statTblSrc), true);
-    check('只看中坚：从未轮过的那些行挂了 tooltip（说清楚天数是自迁入日算的）',
+    check('只看中坚：从未轮过的那些行挂了 tooltip（说清楚天数是自入池日算的）',
       /fromClassic \? fromClassicTitle\(r\) : null/.test(statTblSrc)
-      && /自迁入中坚寻访（\$\{r\.classicDate\}）起算/.test(statTblSrc), true);
-    check('只看中坚：store 有 `statMidOnly` 开关 + `setStatMidOnly`，并把迁入日传给 computeStats',
+      && /自进入中坚寻访（\$\{r\.classicDate\}）起算/.test(statTblSrc), true);
+    check('只看中坚：store 有 `statMidOnly` 开关 + `setStatMidOnly`，并把两个日期传给 computeStats',
       /statMidOnly: false/.test(storeSrc) && /setStatMidOnly\(on\)/.test(storeSrc)
-      && /classicDateOf: this\.classicDateOf/.test(storeSrc), true);
+      && /classicDateOf: this\.classicDateOf/.test(storeSrc)
+      && /excludeDateOf: this\.excludeDateOf/.test(storeSrc), true);
     check('只看中坚：**排序**也吃到 `statMidOnly`（否则排序与显示会对不上）',
       /s\.statSort\[`\$\{rarity\}-\$\{isMid \? 'mid' : 'std'\}`\],\n\s+refDate,\n\s+s\.statMidOnly,/.test(storeSrc), true);
     check('只看中坚：右栏有那个复选框（挨着「中坚甄选计入出率提升」）',
@@ -3666,15 +3752,26 @@ try {
       count(nurse.html, /class="pred-op"/g),
       pred.store.predictionOpPool.filter((n) => pred.store.operators[n]?.profession === '医疗').length);
 
+    /* 干员那组 2026-12-20 改口径：**只高亮、不过滤** —— 选 1 位后网格仍是全部，
+       那一张卡带 `is-picked` + 跟类型走的 `pk-*`（标准黄 / 中坚蓝 / 限定紫）。 */
     const firstName = pred.store.predictionRows[0].name;
+    const firstRow = pred.store.predictionRows[0];
+    const PICK = { '标准干员': 'pk-std', '中坚干员': 'pk-mid', '限定干员': 'pk-lim' };
     const one = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');
       s.setPredOps([firstName]);
     });
-    check('预测页：干员筛选（精确名 → 只留 1 位）',
-      count(one.html, /class="pred-op"/g), 1);
-    check('预测页：干员筛选命中的人出现在列表里',
-      one.html.includes(firstName), true);
+    check('预测页：选中干员后列表**不再收窄**（全部干员仍然在）',
+      count(one.html, /title="查看 [^"]+ 的 UP 预测"/g), Object.keys(items).length);
+    /* ⚠️ 动态 class 在静态 class **之前**（见上面 btnClass 的注释）：出来是
+       `class="is-picked pk-std pred-op"`，别照属性顺序写成 `pred-op is-picked`。 */
+    check('预测页：选中的那一张卡带 is-picked + 类型配色类',
+      count(one.html, /class="is-picked [^"]*pred-op"/g), 1);
+    check('预测页：高亮的配色类跟着 op_type 走',
+      one.html.includes(`class="is-picked ${PICK[firstRow.pred.op_type] || 'pk-oth'} pred-op"`), true);
+    check('预测页：选中的干员出现在列表里', one.html.includes(firstName), true);
+    check('预测页：没选任何干员时一张卡都不高亮',
+      count(pred.html, /is-picked/g), 0);
 
     /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」。
        ⚠️ 这里仍用**人造全空字段**当夹具（六行全空，断言最全）；真实数据里的空值样本见下一段
@@ -3706,27 +3803,113 @@ try {
       ['上次 UP', '上次进店', '下次 UP', '下次进店', '下次中坚甄选', '迁入中坚']
         .every((s) => dialogHtml.includes(s)), true);
     check('预测弹窗：空字段显示 `—`（不是空行）',
-      count(dialogHtml, /class="is-blank pred-row"/g), 6);
+      count(dialogHtml, /class="is-blank pred-row"/g), 4);
     /* 空值行的状态类**不能**叫 `empty`：那是全站空状态块（padding 26px + text-align:center），
        撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
     check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
       /class="[^"]*empty/.test(dialogHtml), false);
+    /* 「上次 UP / 上次进店」（2026-12-20 用户要求）：**不用预测产物里的文案**，
+       改按本站卡池数据（`allBanners`，总是含自定义）现算；查不到 → 「无记录」；
+       有记录 → 「开始日期 + 卡池名」+【查看】，点开单期卡池信息弹窗（样式同跨服「查看」）。 */
+    check('预测弹窗：上次 UP / 上次进店没有卡池记录时写「无记录」',
+      count(dialogHtml, /无记录/g), 2);
+
+    const fBanner = {
+      id: '20261201_double_9999',
+      scName: '夹具测试寻访',
+      type: 'double',
+      startDate: '2026-12-01',
+      endDate: '2026-12-15',
+      upOperators: [
+        { scCharName: '夹具', rarity: 6, isLimited: false, isShop: true },
+        { scCharName: '陪跑', rarity: 5, isLimited: true, isShop: false },
+      ],
+    };
+    const { lastUpShopBanners, bannerRecordText, splitPredKeywords } = await vite.ssrLoadModule('/src/lib/predictions.js');
+    const found = lastUpShopBanners([fBanner], '夹具', '2026-12-10');
+    check('上次 UP / 上次进店：按卡池数据定位到那一期（UP 与进店可以是同一期）',
+      found.up === fBanner && found.shop === fBanner, true);
+    check('上次 UP / 上次进店：没开始的未来卡池不算「上次」',
+      lastUpShopBanners([fBanner], '夹具', '2026-11-30').up === null, true);
+    check('上次 UP / 上次进店：文案 = 开始日期 + 卡池名；查不到 = 「无记录」',
+      bannerRecordText(fBanner) === '2026-12-01 夹具测试寻访'
+        && bannerRecordText(null) === '无记录', true);
+
+    const recRow = {
+      ...lrow,
+      pred: { ...lrow.pred, last_up: '模型上次UP文案', last_shop: '模型上次进店文案' },
+    };
+    const recHtml = await renderToString(createSSRApp(PredictionDialog, {
+      row: recRow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
+      lastUpBanner: fBanner, lastShopBanner: fBanner,
+    }));
+    check('预测弹窗：上次 UP / 上次进店改用卡池数据文案，不再显示模型文案',
+      count(recHtml, /2026-12-01 夹具测试寻访/g) === 2
+        && !recHtml.includes('模型上次UP文案') && !recHtml.includes('模型上次进店文案'), true);
+    check('预测弹窗：卡池文案后面跟【查看】按钮（两行各一枚）',
+      count(recHtml, /class="xup pred-look"/g), 2);
+
+    /* 单期卡池信息弹窗（样式同跨服「查看」）：标题 / 类型徽章 / 起止日期 / 名册 / 限·店 / 高亮 */
+    const { default: BannerInfoDialog } = await vite.ssrLoadModule('/src/components/BannerInfoDialog.vue');
+    const infoHtml = await renderToString(createSSRApp(BannerInfoDialog, {
+      banner: fBanner, highlight: '夹具',
+    }));
+    check('卡池信息弹窗：标题 + 类型徽章 + 起止日期',
+      infoHtml.includes('夹具测试寻访') && infoHtml.includes('常驻标准寻访')
+        && infoHtml.includes('2026-12-01 ~ 2026-12-15'), true);
+    check('卡池信息弹窗：6★/5★ 分组 + 限定/进店标记 + 当前干员高亮',
+      infoHtml.includes('6★') && infoHtml.includes('5★')
+        && infoHtml.includes('mk-lim') && infoHtml.includes('mk-shop')
+        && infoHtml.includes('binfo-cur'), true);
+    check('卡池信息弹窗：叠在预测弹窗上面（`.cbd-mask-top`）',
+      /class="cbd-mask cbd-mask-top"/.test(infoHtml), true);
+    /* 正文关键词染色（2026-12-20 用户要求）：标准池 = 标准黄、中坚池 = 中坚蓝
+       （两者与出率提升记录「总/中坚/标准」同色）、进店 = 全站绿；
+       只染模型文案四行，**分段渲染**（预测文本是外部产物，不用 `v-html`）。
+       ⚠️ 2026-12-20 用户改口径：黄词从「轮换池」改成「标准池」，「轮换池」不再染色。 */
+    const kwText = '预计要么是标准池：2027 年 2~4 月，或者 4 月进店；要么是中坚池：2027 年 8 月起';
+    const kwSegs = splitPredKeywords(kwText);
+    check('预测正文染色：标准池 / 进店 / 中坚池 三段被切出来（轮换池不再染色）',
+      kwSegs.filter((s) => s.cls).map((s) => s.text).join('|') === '标准池|进店|中坚池'
+        && splitPredKeywords('预计轮换池：2027 年上半年').every((s) => !s.cls), true);
+    check('预测正文染色：完整还原原文（不丢字 / 不重复）',
+      kwSegs.map((s) => s.text).join('') === kwText, true);
+    const kwHtml = await renderToString(createSSRApp(PredictionDialog, {
+      row: { ...lrow, pred: { ...lrow.pred, next_up: kwText } },
+      asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
+    }));
+    check('预测正文染色：模板按分段渲染出三类关键词 span',
+      /<span class="kw-std">标准池<\/span>/.test(kwHtml)
+        && /<span class="kw-mid">中坚池<\/span>/.test(kwHtml)
+        && /<span class="kw-shop">进店<\/span>/.test(kwHtml), true);
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8');
+    check('预测正文染色：配色与出率提升记录一致（标准黄 #a97400 / 中坚蓝 #0098DC / 绿 --ok）',
+      /\.pred-row \.v \.kw-std\{color:#a97400/.test(cssSrc)
+        && /\.pred-row \.v \.kw-mid\{color:#0098DC/.test(cssSrc)
+        && /\.pred-row \.v \.kw-shop\{color:var\(--ok\)/.test(cssSrc), true);
     /* 底部免责：跟脚注「模型版本 …」同一行；「· 预测生成 …」是用户自己删的（2026-12-19），不再显示 */
     check('预测弹窗：底部同一行只显示「模型版本」+ 免责（不再显示预测生成）',
       /<span class="pred-disclaimer">预测仅供参考，请以官方为准<\/span>/.test(dialogHtml)
         && dialogHtml.includes('模型版本')
         && !dialogHtml.includes('预测生成')
         && dialogHtml.indexOf('模型版本') < dialogHtml.indexOf('预测仅供参考'), true);
-    /* 限定干员（2026-12-19 恢复入库）的**真实样本**：卡片能点开、三条时点是空串 → 弹窗显示 `—` */
+    /* 限定干员（2026-12-19 恢复入库）的**真实样本**：卡片能点开、空字段 → 弹窗显示 `—`。
+       ⚠️ 空字段个数**按数据现算**：2026-12-20 的快照里「年」连 `next_up` 也是空的，
+          写死条数会随每日预测产物漂移；「上次 UP / 上次进店」两行已改为卡池数据（无记录 = 「无记录」，
+          不算空行），所以只数其余四行里真正为空的。 */
     const limRow = pred.store.predictionRows.find((r) => r.op?.isLimited);
+    const limEmpty = limRow
+      ? ['next_up', 'next_shop', 'next_cla', 'migrate'].filter((k) => !String(limRow.pred[k] || '').trim())
+      : [];
     const limHtml = limRow
       ? await renderToString(createSSRApp(PredictionDialog, {
         row: limRow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
       }))
       : '';
-    check('预测弹窗（限定干员）：三条时点为空 → 照常显示 `—`（不算加载失败 / 空行）',
+    check('预测弹窗（限定干员）：空的预测字段照常显示 `—`（不算加载失败 / 空行）',
       !!limRow && ['next_shop', 'next_cla', 'migrate'].every((k) => !limRow.pred[k])
-        && count(limHtml, /class="is-blank pred-row"/g) === 3, true);
+        && count(limHtml, /class="is-blank pred-row"/g) === limEmpty.length
+        && limEmpty.length >= 3, true);
     /* 实装日：本服已实装 → 直接给本服日期；外服没实装 → 国服日期 + 注明「国服」 */
     check('预测弹窗：显示实装日期（与基准日同一行的字段样式）',
       !!limRow && limRow.released
@@ -3756,6 +3939,10 @@ try {
       !/pred\.asOf/.test(loadSrc) && !/pred\.modelVersion/.test(loadSrc), true);
     check('预测：首屏 loadData 不拉 predictions_*.json（不阻塞卡池等页面）',
       !/getJSONOptional\(`predictions_/.test(loadSrc), true);
+    /* 两行「上次…」的取数口径：必须是 `allBanners`（正式 + 自定义），不能退回 `banners`（会漏自设） */
+    const predViewSrc = fs.readFileSync(path.join(ROOT, 'src/views/PredictionsView.vue'), 'utf8');
+    check('预测页：上次 UP / 上次进店用 allBanners（含自定义）现算',
+      /lastUpShopBanners\(site\.allBanners/.test(predViewSrc), true);
 
     const { predictionVersion, loadPredictionFile } = await vite.ssrLoadModule('/src/lib/predictions.js');
     check('预测：缓存版本号只由 asOf + modelVersion 组成',

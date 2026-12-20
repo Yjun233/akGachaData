@@ -102,17 +102,19 @@ export const computeCanRerun = (type, rerunKind) =>
 /**
  * 弹窗里干员名前面那个「**标 / 中**」一字标记 —— 该干员在此刻属**标准**还是**中坚**寻访。
  *
- * @param {string|null} classicDate 该服「进入中坚寻访」的日期（`operators.json` 的
- *        `scClassicDate` / `enClassicDate` / `tcClassicDate`；`null` = 尚未进入）
+ * @param {string|null} excludeDate 该服「离开标准寻访」的日期（`operators.json` 的
+ *        `scExcludeDate` / `enExcludeDate` / `tcExcludeDate`；`null` = 还在标准寻访）
  * @param {string} today           **当前现实时间**（`localToday()`）
  * @returns {'标'|'中'}
  *
- * 口径与右栏「隐藏已属中坚的干员」**一致**（那边用可改的参考日期当判据时点，
+ * 口径与右栏「隐藏已离开标准寻访的干员」**一致**（那边用可改的参考日期当判据时点，
  * 这里按用户 2026-10-06 的要求用**现实时间**）；相等当天即算「中」（闭区间）。
+ * ⚠️ 判据用「离开标准寻访」日而不是「进入中坚寻访」日（2026-12-20 拆分字段后两者不同，
+ *    前者早 7~20 天；离开标准池那天起就不再算标准干员）。
  * ⚠️ **只作提醒，不校验跟所选卡池类型是否相符**（用户明确不要强制）。
  */
-export const midTag = (classicDate, today) =>
-  (classicDate && classicDate <= today ? '中' : '标');
+export const midTag = (excludeDate, today) =>
+  (excludeDate && excludeDate <= today ? '中' : '标');
 
 /**
  * **进店数量的硬校验**（用户 2026-10-05 定）。

@@ -45,16 +45,26 @@ import { diffDays } from './date.js';
 export const TL = {
   rowH: 26,        // 每位干员占的高度
   barH: 10,        // 横条厚度
-  /* 横条的两段色（2026-10-29 用户定）：以该干员「**迁入常驻中坚寻访**」的日期为界 ——
-     **左段（迁入前）= barStd、右段（迁入后）= barMid**，只靠颜色硬切。
-     ⚠️ 这两色是**本图局部色**，故意不放 `constants.js` 的全站调色板（只在这里的 renderItem 用，
+  /* 横条的三段色（2026-10-29 用户定两段；2026-12-20 改三段）：以该干员「**离开标准寻访**」
+     （`*ExcludeDate`）与「**进入中坚寻访**」（`*ClassicDate`）为界 ——
+     **左段 = barStd、中间空档 = barGap、右段 = barMid**，两处都硬切。
+     ⚠️ 这三色是**本图局部色**，故意不放 `constants.js` 的全站调色板（只在这里的 renderItem 用，
         性质同 `lineColor` / `triColor`）；改文档时别被「配色统一」那条原则搬走。 */
-  barStd: '#e3edfa', // 迁入前（浅蓝灰，也是改造前横条唯一的颜色）
-  barMid: '#bfe3f7', // 迁入后（中坚浅蓝）
-  mark: 20,        // 标记圆的直径（简洁模式=色圈+首字；图片模式=圆形头像）
+  barStd: '#e3edfa', // 离开标准寻访前（浅蓝灰，也是改造前横条唯一的颜色）
+  barMid: '#bfe3f7', // 进入中坚寻访后（中坚浅蓝）
+  /* 中间那段「已离开标准寻访、还没进中坚寻访」的空档 = **比标准段更浅**的蓝灰
+     （2026-12-20 用户定；原方案是全透明，但浅色更能看出「这段确实存在、只是不属于任何池子」）：
+     两个池子都抽不到他，所以既不画标准色也不画中坚色。 */
+  barGap: '#f4f9ff',
+  mark: 21,        // 标记（胶囊）的**高度**与最小宽度 = 左端头像圆的直径
+                   // 2026-12-20 由 20 调来：与 14 天卡池的横条长度（`dayPx × 14`）等宽
+                   // 实际宽度 = MAX(mark, 像素/天 × 卡池持续时间)，见 renderItem
   markRight: 2,    // 标记离绘图区右边的留白
   nameW: 78,       // 左侧干员名列宽（DOM，sticky）
-  dayPx: 1,        // **横轴最小宽度：1 天 = 1px**（用户指定；不管标签会不会重叠）
+  /* 横轴最小宽度：**1 天 = 1.5px**（2026-12-20 由 1px 调来，用户指定）。
+     目的是让**最短的常规卡池（14 天）= 21px = 头像直径 21px**，横条不会比自己的标记圆还短；
+     ⚠️ 只是**下限**：画布用 `minWidth` 撑开，宽屏下会被拉伸得更宽。 */
+  dayPx: 1.5,
   padLeft: 12,     // 绘图区左右内缩：给首尾的斜标签留一点空间
   padRight: 26,
   gridTop: 4,
@@ -68,11 +78,12 @@ export const TL = {
   lineColor: '#e8f0fa', // 竖线颜色（刻度条与表体共用，保证视觉连续）
   /* 相邻两次 UP 的间隔文案，两道筛：
      · `gapMinDays` = **天数下限**，当前 **0**（不设下限 → 每一对相邻 UP 都是候选）；
-     · `gapMinPx`   = **屏幕距离下限**，41px。横轴是「1 天 = 1px」的固定比例，
-       所以它实际等价于「两标记至少隔着 41px」，挤在一起（文字会压到标记圆上）就不写。
+     · `gapMinPx`   = **屏幕距离下限**，41px。横轴最小比例是「1 天 = 1.5px」，
+       所以它约等于「两标记至少隔着 27 天」，挤在一起（文字会压到标记上）就不写。
+     口径是「两个标记**圆心**的距离」，与落笔位置（胶囊空档中点）无关。
      想「只标明显的大空档」就把 `gapMinDays` 调大（例：调到 60 = 只标 ≥60 天的空档）。 */
   gapMinDays: 0,
-  gapMinPx: 41,       // 两个标记中心至少隔这么多像素（≈ 让开两个 20px 圆 + 文字宽度）
+  gapMinPx: 41,       // 两个标记圆心至少隔这么多像素（≈ 让开两枚标记 + 文字宽度）
   dotR: 3.5,          // 进店小圆点
   diamondR: 4,          // 中坚甄选小菱形的半径（外接圆半径）
   dotInset: 2,        // 小圆点距标记圆**左边缘**的内缩（挪到左边，见 renderItem）
@@ -88,7 +99,7 @@ export const TL = {
   /* 选中（悬停 / 点了弹浮窗）那个标记的**黑色外发光**（见 renderItem 的 children[0]）。
      平时完全透明，只有 `emphasis` 状态才亮起来 —— 于是「哪个标记被选中了」一眼可见
      （此前实测选中前后**一个像素都不差**，页面上完全没有选中反馈）。 */
-  glowSpread: 1.5,       // 光环厚度（px）；环的内缘正好落在标记圆周上（见 renderItem）
+  glowSpread: 1.5,       // 光环厚度（px）；环的内缘正好落在胶囊边上（见 renderItem）
   glowBlur: 7,         // 模糊半径 —— 有它才是「发光」，否则就是一圈硬边黑箍
   glowAlpha: 0.9,     // 选中时的不透明度
   glowColor: '#000',   // 纯黑
@@ -105,48 +116,64 @@ export function monthIndexOf(date) {
   return (y - 1970) * 12 + (m - 1) + ((d || 1) - 1) / lastDay;
 }
 
-/* ---------------- 横条的两段色（2026-10-29） ---------------- */
+/* ---------------- 横条的三段色（2026-10-29 两段；2026-12-20 加中间空档段） ---------------- */
 
 /**
- * 该行「迁入中坚寻访」的月序号；没有 `classicDate`（或日期非法）→ `NaN`
- * （`monthIndexOf` 自己就返回 NaN，这里只是把「行 → 月序号」的取法收在一处）。
+ * 该行「**离开**标准 / 限定寻访」的月序号（`*ExcludeDate`）—— 横条在这天从 `barStd` 变 `barGap`；
+ * 没有 `excludeDate`（或日期非法）→ `NaN`（整条都是 `barStd`）。
  */
-export const cutMonthOf = (row) => monthIndexOf(row && row.classicDate);
+export const cutMonthOf = (row) => monthIndexOf(row && row.excludeDate);
 
 /**
- * 横条的两段色填充：**迁入中坚前 `TL.barStd`、之后 `TL.barMid`**，硬切（无过渡带）。
+ * 该行「**进入**中坚寻访」的月序号（`*ClassicDate`）—— 横条在这天从 `barGap` 变 `barMid`；
+ * 没有（例如国际服鸿雪、晓歌至今未转入中坚）→ `NaN`（空档色一直延续到条尾）。
+ */
+export const enterMonthOf = (row) => monthIndexOf(row && row.classicDate);
+
+/**
+ * 横条的三段色填充：**离开标准寻访前 `TL.barStd` → 空档 `TL.barGap`（更浅的蓝灰）→ 进入中坚后 `TL.barMid`**，
+ * 两处都硬切（无过渡带）。
  *
  * ⚠️ `x` / `w` 必须是**最终矩形**（已做视口裁剪、已夹到最小 2px）的值 ——
  *    渐变的默认坐标是「相对元素 bbox」（zrender `global:false`），offset 只能按最终矩形算。
  *    视口裁剪会把 `x` 往右推、把 `w` 截短，用实装日那侧的原始值算会整体偏移。
- * ⚠️ 第一道守卫必须是 `!Number.isFinite(cutPx)`：没有迁入日时 `t` 是 NaN，
- *    而 `NaN > 0` 为 false → 若写成 `if (!(t > 0)) return barMid`，**未迁入的行会整条变蓝**。
+ * ⚠️ 第一道守卫必须是 `!Number.isFinite(cutPx)`：没有移出日时 `t` 是 NaN，
+ *    而 `NaN > 0` 为 false → 若写成 `if (!(t > 0)) return barMid`，**未移出的行会整条变蓝**。
  * ⚠️ 渐变对象**不要写 `global: true`**：那会按整张画布算坐标，所有横条的分界点会挤到同一条竖线上。
+ * ⚠️ `enterPx` 缺失（未转入中坚）时空档色**一直延续到条尾**，不是回退成中坚色。
+ * ⚠️ `enterPx` 早于 `cutPx` 的脏数据（国际服「1.5 批」：10-27 移出、10-24 入池）按
+ *    「没有空档」处理 —— 夹到同一个分界点，`barStd` 后直接 `barMid`。
  *
  * @param {number} x 最终矩形左边界（px）
  * @param {number} w 最终矩形宽度（px）
- * @param {number} cutPx 分界点（px；`api.coord([cutMonthOf(row), i])[0]`），NaN = 无分界
+ * @param {number} cutPx   移出标准寻访的分界点（px；`api.coord([cutMonthOf(row), i])[0]`），NaN = 无分界
+ * @param {number} enterPx 进入中坚寻访的分界点（px；`api.coord([enterMonthOf(row), i])[0]`），NaN = 未转入
  * @returns {string|object} 单色字符串，或 zrender 线性渐变对象
  */
-export function barFillOf(x, w, cutPx) {
+export function barFillOf(x, w, cutPx, enterPx) {
   if (!Number.isFinite(cutPx) || !(w > 0)) return TL.barStd;
-  const t = (cutPx - x) / w;
-  if (!Number.isFinite(t)) return TL.barStd;
-  if (t <= 0) return TL.barMid;   // 分界在左边界或其左 → 整条都在迁入后
-  if (t >= 1) return TL.barStd;   // 分界在右边界或其右 → 整条都在迁入前
+  const tCutRaw = (cutPx - x) / w;
+  if (!Number.isFinite(tCutRaw)) return TL.barStd;
+  if (tCutRaw >= 1) return TL.barStd;   // 移出点在右边界或其右 → 整条都在标准寻访
+  const t1 = Math.max(0, tCutRaw);      // 移出点在左边界或其左 → 空档从条头开始
+  const t2 = Number.isFinite(enterPx)
+    ? Math.min(1, Math.max(t1, (enterPx - x) / w))
+    : 1;                                // 没转入中坚 → 空档色延续到条尾
+  const stops = [];
+  if (t1 > 0) stops.push({ offset: 0, color: TL.barStd }, { offset: t1, color: TL.barStd });
+  if (t2 > t1) stops.push({ offset: t1, color: TL.barGap }, { offset: t2, color: TL.barGap });
+  if (t2 < 1) stops.push({ offset: t2, color: TL.barMid }, { offset: 1, color: TL.barMid });
+  if (!stops.length) return TL.barGap;                                  // 整条都在空档里
+  if (stops.every((s) => s.color === TL.barStd)) return TL.barStd;      // 没走到空档就结束了
+  if (stops.every((s) => s.color === TL.barMid)) return TL.barMid;      // 空档在条头之前
+  if (stops.every((s) => s.color === TL.barGap)) return TL.barGap;
   return {
     type: 'linear',
     x: 0,
     y: 0,
     x2: 1,
     y2: 0,
-    /* 两个 stop 用**同一个 offset** 才是硬边（0≤t、t≤1 各两份） */
-    colorStops: [
-      { offset: 0, color: TL.barStd },
-      { offset: t, color: TL.barStd },
-      { offset: t, color: TL.barMid },
-      { offset: 1, color: TL.barMid },
-    ],
+    colorStops: stops,
   };
 }
 
@@ -178,7 +205,8 @@ export const chartHeight = (rows) => rows.length * TL.rowH + TL.gridTop + TL.gri
 
 /**
  * 时间轴需要的最小宽度（外层横向滚动的阈值）。
- * **口径：1 天 = 1px**（用户指定，不管标签会不会重叠）。
+ * **口径：1 天 = `TL.dayPx`（1.5px）**，2026-12-20 由 1px 调来，使 14 天卡池的横条（21px）
+ * 不短于头像直径（21px）。不管标签会不会重叠。
  * 横轴两端都对齐到月初 / 月末，所以直接数月历天即可。
  */
 export const minInnerWidth = (xMin, xMax) => {
@@ -246,8 +274,8 @@ export function buildUpTimeline({
   });
 
   /* 3) 相邻两次 UP 的**间隔天数文案**（右栏可关）：
-        先按 `gapMinDays` 过一遍天数，落笔时再由 `gapMinPx` 按屏幕距离二次筛选；
-        位置取两个标记**圆心的中点**、纵向压在横条上（为什么要按圆心算，见 renderItem 里的说明）。 */
+        先按 `gapMinDays` 过一遍天数，落笔时再由 `gapMinPx` 按屏幕距离二次筛选（口径仍是两个圆心）；
+        横向位置取**视觉空档的中点**（左胶囊右端 ↔ 右胶囊左端），见 renderItem 里的说明。 */
   const gapRefs = [];
   if (showGaps) {
     rows.forEach((r, i) => {
@@ -256,11 +284,14 @@ export function buildUpTimeline({
         const b = r.marks[k + 1];
         const days = diffDays(b.date, a.date);
         if (!(days >= TL.gapMinDays)) continue;
+        const left = monthIndexOf(a.date);
+        const leftEnd = monthIndexOf(a.endDate);
         gapRefs.push({
           idx: i,
           days,
-          mid: (monthIndexOf(a.date) + monthIndexOf(b.date)) / 2,
-          left: monthIndexOf(a.date),
+          mid: (left + monthIndexOf(b.date)) / 2,
+          left,
+          leftEnd: Number.isFinite(leftEnd) ? leftEnd : left,
           right: monthIndexOf(b.date),
         });
       }
@@ -413,7 +444,7 @@ export function buildUpTimeline({
       /* 1) 横条：**实装日 → 当前筛选下最后一次 UP**（两端都在绘图区边界截断）。
              勾了「始终显示日期范围内完整横条」时**右端**延伸到「不筛选时的最后一次 UP」
              （见 `barEndDate`）—— 左端始终是实装日。
-             两段色：迁入中坚前 `TL.barStd` / 之后 `TL.barMid`，硬切（见 `barFillOf`）。 */
+             三段色：离开标准寻访前 `TL.barStd` / 空档更浅的 `TL.barGap` / 进入中坚后 `TL.barMid`（见 `barFillOf`）。 */
       {
         type: 'custom',
         silent: true,
@@ -433,11 +464,14 @@ export function buildUpTimeline({
           if (p2[0] <= left || p1[0] >= right) return null;
 
           const x = Math.max(p1[0], left);
-          /* ⚠️ 先夹到 ≥2，再用**同一个 w** 算两段色的 offset —— 否则「最小宽度补出来的 2px」会让分界点算偏 */
+          /* ⚠️ 先夹到 ≥2，再用**同一个 w** 算三段色的 offset —— 否则「最小宽度补出来的 2px」会让分界点算偏 */
           const w = Math.max(2, Math.min(p2[0], right) - x);
-          /* 迁入中坚的分界点（px）；没有 classicDate → NaN → 整条 barStd（与改造前一致） */
+          /* 两个分界点（px）：① 移出标准寻访 ② 进入中坚寻访。
+             缺日期 → NaN：① 整条 barStd；② 空档色延续到条尾（见 `barFillOf`）。 */
           const cutMI = cutMonthOf(r);
+          const enterMI = enterMonthOf(r);
           const cutPx = Number.isFinite(cutMI) ? api.coord([cutMI, i])[0] : NaN;
+          const enterPx = Number.isFinite(enterMI) ? api.coord([enterMI, i])[0] : NaN;
           return {
             type: 'rect',
             shape: {
@@ -447,12 +481,14 @@ export function buildUpTimeline({
               height: TL.barH,
               r: TL.barH / 2,
             },
-            style: { fill: barFillOf(x, w, cutPx) },
+            style: { fill: barFillOf(x, w, cutPx, enterPx) },
           };
         },
       },
-      /* 2) 标记：每次 UP 一个（圆**左边缘**对齐卡池开始日）
-            两种模式用**同一套配色**：浅色圆底 + 大类色外圈，区别只是里面放
+      /* 2) 标记：每次 UP 一个（**胶囊左边缘**对齐卡池开始日；高度固定 = 头像直径，
+            宽度 = MAX(21px, 像素/天 × 卡池持续时间)，缩窄日期范围放大后右端伸到卡池结束日，
+            放大前就是一枚圆。2026-12-20 用户定）
+            两种模式用**同一套配色**：浅色胶囊底 + 大类色外圈，区别只是左端圆里放
             头像（图片模式）还是干员名首字（简洁模式）。
             进店 = **左上角**绿点（圆）、中坚甄选 = **左上角**蓝菱形（同位，两者互斥，见 renderItem 里的注释）、
             **该期有皮肤在售 / 密录·模组上线 = 左下角赭三角**（皮肤 2026-10-04 加、密录模组 2026-10-05 加；
@@ -474,7 +510,19 @@ export function buildUpTimeline({
           const d = TL.mark;
 
           /* 顶到绘图区右边界时往左让，否则最新几次 UP 会被裁掉 */
-          const cx = Math.min(cx0, cs.x + cs.width - TL.markRight - d);
+          const rightLimit = cs.x + cs.width - TL.markRight;
+          const cx = Math.min(cx0, rightLimit - d);
+
+          /* **胶囊宽度 = MAX(头像直径, 像素/天 × 卡池持续时间)**（2026-12-20 用户定）：
+             缩窄日期范围后图表被拉伸（像素/天 > 1.5），头像就向右长成圆角矩形，
+             右端 = 卡池结束日；没放大时（14 天 × 1.5px = 21px）仍是一枚圆。
+             ⚠️ 用 `api.coord(结束日) - cx0` 而不是「天数 × 固定 px」，因为横轴是**月序号**，
+                每月天数不同，像素/天本来就不是常数。 */
+          const endMI = monthIndexOf(mark.endDate);
+          const endPx = Number.isFinite(endMI) ? api.coord([endMI, ref.idx])[0] : NaN;
+          const capW = Math.max(d, Math.min(Number.isFinite(endPx) ? endPx : cx0, rightLimit) - cx);
+          /* 左端圆头 + 右端圆头 = 半径为一半高度的圆角矩形 */
+          const capShape = { x: cx, y: cy - d / 2, width: capW, height: d, r: d / 2 };
           const center = cx + d / 2;
 
           /* 该行干员的**完整对象**（取 charId 找头像；取不到就退化成一个只有名字的壳）。
@@ -486,23 +534,28 @@ export function buildUpTimeline({
 
           /* 0) **选中外发光**（必须放在**第一个** —— zrender 按 children 顺序绘制，
                 第一个在最底下，所以它只会在头像「**背后**」晕开，不会盖住头像 / 首字）。
-             平时 `opacity:0` 完全不可见；只有该标记被选中（`emphasis` 状态）时才亮起来。
+             平常 `opacity:0` 完全不可见；只有该标记被选中（`emphasis` 状态）时才亮起来。
              ⚠️ `emphasis` 要写在**这个子元素**上，不能写在 group 上 ——
                 echarts 的 CustomView 对 group 直接跳过状态（`el.isGroup ? null : el`），
                 写在外层 group 上会静默无效。
-             ⚠️ 画成**描边的环**（`fill:'none'` + `stroke` + `lineWidth`），**不能画成实心圆**：
-                实心黑圆在**简洁模式**没问题（后面的浅色圆底会盖住它的内部），但**图片模式**
-                没有那层浅色圆底、头像素材本身又是半透明的（左右还有渐变蒙版），黑圆的内部
-                会透出来把整个头像压暗 —— 实测选中后头像几乎全黑。改成环之后，
-                环的内缘正好落在标记圆周（`r = d/2 + spread/2`，`lineWidth = spread`），
+             ⚠️ 画成**描边的环**（`fill:'none'` + `stroke` + `lineWidth`），**不能画成实心胶囊**：
+                实心黑块虽然会被后面的浅色胶囊底盖住内部，但**图片模式**的头像素材本身是半透明的
+                （左右还有渐变蒙版），黑块从边缘透出来会把头像压暗 —— 实测选中后头像几乎全黑。
+                改成环之后，环的内缘正好落在胶囊边上（外扩 `glowSpread/2`），
                 头像一个像素都不会被它压到，只留外面一圈光晕。
              ⚠️ `emphasis.style` 里的 `fill` / `stroke` 要**跟着写死**：echarts 会给 emphasis 状态
                 做一次「颜色提亮」（`createEmphasisDefaultState` → `liftColor`），不写死就会被改色。
              ⚠️ 元素**太多**时会走 zrender 的 **hover layer** 分流，见下面 bodyOption 里的
                 `hoverLayerThreshold` —— 那会让「哪张画布画了什么」变得反直觉。 */
           children.push({
-            type: 'circle',
-            shape: { cx: center, cy, r: d / 2 + TL.glowSpread / 2 },
+            type: 'rect',
+            shape: {
+              x: cx - TL.glowSpread / 2,
+              y: cy - d / 2 - TL.glowSpread / 2,
+              width: capW + TL.glowSpread,
+              height: d + TL.glowSpread,
+              r: d / 2 + TL.glowSpread / 2,
+            },
             style: {
               fill: 'none',
               stroke: TL.glowColor,
@@ -516,13 +569,21 @@ export function buildUpTimeline({
           });
 
           /* 干员名首字（简洁模式）挂在 children 末尾 —— 见下面 `textChar` 的说明：
-             要**最后**画，才不会被外发光 / 大类色圆环 / 左上角标记盖掉。 */
+             要**最后**画，才不会被外发光 / 大类色胶囊描边 / 左上角标记盖掉。 */
           let textChar = null;
 
           if (isImage && avatarReady(op)) {
             /* 素材是**方形**半身像 → 用 clipPath 裁成圆。
-               ⚠️ 只裁图片本身：大类色圆环和右上角的进店点要留在裁剪之外，
-               所以把图片单独包一层 group（zrender 的 group 支持 clipPath）。 */
+               ⚠️ 只裁图片本身：大类色胶囊描边和右上角的进店点要留在裁剪之外，
+               所以把图片单独包一层 group（zrender 的 group 支持 clipPath）。
+               胶囊右半段（头像圆右边到卡池结束日）铺一层浅色底 —— 否则图片模式
+               只剩一个空心胶囊，横条会从胶囊中间穿过去（那是方案 C 的样子）。
+               ⚠️ 这层底会盖住该期横条（方案 B 的既定代价，2026-12-20 用户选定）。 */
+            children.push({
+              type: 'rect',
+              shape: { ...capShape },
+              style: { fill: CAT_TINT[mark.cat] || '#f3f4f6' },
+            });
             children.push({
               type: 'group',
               clipPath: { type: 'circle', shape: { cx: center, cy, r: d / 2 } },
@@ -541,13 +602,13 @@ export function buildUpTimeline({
             });
           } else if (isImage) {
             /* 图片模式但头像**还没加载完 / 加载失败**（`avatarReady` 为假）：
-               退化成一枚圆底 + 干员名首字 —— 与简洁模式观感一致，只是底色用卡池大类色，
+               退化成一枚浅色胶囊底 + 干员名首字 —— 与简洁模式观感一致，只是底色用卡池大类色，
                等加载完由外层 `onAvatarLoad` 触发重绘（见 UpHistory 页的订阅）。
                ⚠️ 必须**同步**判断：renderItem 是渲染期回调，不能在这里 await / 发请求；
                预加载另有一处（页面挂载时 `preloadAvatar` 全体干员）。 */
             children.push({
-              type: 'circle',
-              shape: { cx: center, cy, r: d / 2 },
+              type: 'rect',
+              shape: { ...capShape },
               style: { fill: CAT_TINT[mark.cat] || '#f3f4f6' },
             });
             textChar = {
@@ -565,16 +626,16 @@ export function buildUpTimeline({
               },
             };
           } else {
-            /* 简洁模式：**不随头像素材变图片** —— 浅色圆底 + 干员名首字 */
+            /* 简洁模式：**不随头像素材变图片** —— 浅色胶囊底 + 干员名首字 */
             children.push({
-              type: 'circle',
-              shape: { cx: center, cy, r: d / 2 },
+              type: 'rect',
+              shape: { ...capShape },
               style: { fill: CAT_TINT[mark.cat] || '#f3f4f6' },
             });
             /* ⚠️ 首字**不在**这里画，攒到 children 末尾统一 push（见下面 `textChar`）——
-               必须画在**最后**：外发光、大类色圆环、左上角的进店点 / 中坚甄选菱形
+               必须画在**最后**：外发光、大类色胶囊描边、左上角的进店点 / 中坚甄选菱形
                都在它前面画，所以谁都盖不住它。
-               （用户 2026-10-03 提：「简洁模式不再让字消失」—— 那三个标记都压在圆的左上角，
+               （用户 2026-10-03 提：「简洁模式不再让字消失」—— 那三个标记都压在圆（胶囊左端）的左上角，
                  与居中首字有重叠，先画就可能把字的左上角吃掉一截。） */
             textChar = {
               type: 'text',
@@ -595,8 +656,8 @@ export function buildUpTimeline({
 
           /* 外圈颜色 = 卡池大类（两种模式一致） */
           children.push({
-            type: 'circle',
-            shape: { cx: center, cy, r: d / 2 },
+            type: 'rect',
+            shape: { ...capShape },
             style: { fill: 'none', stroke: ring, lineWidth: 2 },
           });
 
@@ -605,7 +666,7 @@ export function buildUpTimeline({
              （互斥这件事**已在数据上核实**：全服只有 `double` / `classic` 带进店标记
              —— 535 / 191 个池子 —— `clafes` 一个都没有。若将来中坚甄选出进店位，
              这两个标记就会叠在一起，得重新安排位置。）
-             原来两者都在右侧，图片模式下头像占满圆环、两个点紧贴右边缘，容易看混。 */
+             原来两者都在右侧，图片模式下头像占满左端圆、两个点紧贴右边缘，容易看混。 */
           if (mark.isShop) {
             children.push({
               type: 'circle',
@@ -672,34 +733,43 @@ export function buildUpTimeline({
           return { type: 'group', children };
         },
       },
-      /* 3) 两次 UP 的间隔天数：夹在两个标记**圆心**的正中间，压在横条上 */
+      /* 3) 两次 UP 的间隔天数：落在两个胶囊之间**空档的正中间**，压在横条上 */
       ...(gapRefs.length ? [{
         type: 'custom',
         silent: true,
         z: 6,
-        /* data 的 x 仍取两个“日期”的中点（只用来定位纵横坐标 / 判视野） */
-        data: gapRefs.map((g) => [g.mid, g.idx]),
+        /* 前两项定位纵横坐标 / 判视野；后两项只给 verify-render 复算胶囊端点用 */
+        data: gapRefs.map((g) => [g.mid, g.idx, g.left, g.leftEnd]),
         renderItem(params, api) {
           const g = gapRefs[params.dataIndex];
           if (!g) return null;
           const cs = params.coordSys;
           const mid = api.coord([g.mid, g.idx]);
           if (!mid) return null;
-          /* ⚠️ 文字要落在两个**圆**的正中间，所以取「圆心」而不是「日期」：
-             标记是**左边缘**对齐日期的，圆心在日期右侧半个圆（`TL.mark / 2`）处；
-             顶到绘图区右边界时整圆还会往左让（与标记系列同一套算法）。
-             直接取两个日期的中点会**整体偏左半个圆**（10px），看起来就是“往左偏了”。 */
-          const centerOf = (x) => {
-            const px = api.coord([x, g.idx])[0];
+          /* ⚠️ 标记是「左边缘对齐开始日、向右伸到卡池结束」的**胶囊**，
+             所以文字要落在两个胶囊之间的**空档中点**：
+             左端 = 左胶囊的右端（= 开始日 + MAX(mark, 卡池时长像素)），右端 = 右胶囊的左边缘。
+             取两个日期的中点会**整体偏左**（少了半个圆 + 左胶囊伸出的那一截）；
+             顶到绘图区右边界时，两枚胶囊都还会整枚往左让（与标记系列同一套算法）。 */
+          const rightLimit = cs.x + cs.width - TL.markRight;
+          const startOf = (mi) => {
+            const px = api.coord([mi, g.idx])[0];
             if (!Number.isFinite(px)) return NaN;
-            return Math.min(px, cs.x + cs.width - TL.markRight - TL.mark) + TL.mark / 2;
+            return Math.min(px, rightLimit - TL.mark);
           };
-          const l = centerOf(g.left);
-          const r = centerOf(g.right);
-          if (!Number.isFinite(l) || !Number.isFinite(r)) return null;
-          /* 兜底：两标记在屏幕上挨得太近就不写（否则文字与头像圆叠在一起） */
-          if (r - l < TL.gapMinPx) return null;
-          const x = (l + r) / 2;
+          const leftStart = startOf(g.left);
+          const rightStart = startOf(g.right);
+          if (!Number.isFinite(leftStart) || !Number.isFinite(rightStart)) return null;
+          /* 筛选口径**不变**：仍按两个标记圆心的距离（= 两个左边缘的距离）。
+             改按空档宽度筛的话，胶囊一伸长，原本该显示的文案会成片消失。 */
+          if (rightStart - leftStart < TL.gapMinPx) return null;
+          const endPx = api.coord([g.leftEnd, g.idx])[0];
+          const leftEdge = leftStart + Math.max(TL.mark,
+            Number.isFinite(endPx) ? Math.min(endPx, rightLimit) - leftStart : 0);
+          /* 两期挨得极近、胶囊把空档吃光时，退回两枚胶囊圆心的中点 */
+          const x = leftEdge < rightStart
+            ? (leftEdge + rightStart) / 2
+            : (leftStart + rightStart) / 2 + TL.mark / 2;
           /* 中点不在视野里就不画 */
           if (x < cs.x || x > cs.x + cs.width) return null;
           return {

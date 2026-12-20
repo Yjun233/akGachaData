@@ -10,7 +10,8 @@
  * ⚠️ **候选池由调用方给**（`pool`）：六星 / 五星给该星级的全部干员；**进店**只给
  *    「已选的六星 + 五星」—— 它只能是这两组里的人（用户 2026-10-06 定）。
  * ⚠️ **名字前面两个小标记，全站都有**（2026-11-17 用户要求扩到所有选择框）：
- *    ① 「**标 / 中**」= 该干员**此刻**属标准还是中坚寻访（`midTag()`，判据是**现实今天**）；
+ *    ① 「**标 / 中**」= 该干员**此刻**属标准还是中坚寻访（`midTag()`，判据是**现实今天**，
+ *       比的是「离开标准寻访」日 `*ExcludeDate`）；
  *    ② 「**★6 / ★5**」= 星级。
  *    以前①是调用方可选的 `tagOf` prop（只有自定义卡池弹窗传了）→ 现在都收进组件自己算，
  *    右栏 / 跨服那几处也自动有了，调用方不用再管。
@@ -80,7 +81,7 @@ const showEmpty = computed(() => !!q.value.trim() && !candidates.value.length);
 function marks(n) {
   const op = site.operators[n];
   if (!op) return { mid: '', rarity: null, midTip: '' };
-  const mid = midTag(site.classicDateOf(op), site.today);
+  const mid = midTag(site.excludeDateOf(op), site.today);
   return {
     mid,
     rarity: op.rarity ?? null,
