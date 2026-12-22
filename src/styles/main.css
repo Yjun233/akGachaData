@@ -179,6 +179,13 @@ nav.sidenav{display:flex;flex-direction:column;gap:4px;padding:12px 10px 0}
 .drawer-links a:hover{color:var(--blue-700);background:var(--blue-50)}
 .drawer-links svg{width:19px;height:19px;display:block}
 
+/* 左栏最底部：友情链接（图标下方单独一行文字链）。
+   字号比 .drawer-note 的 11.5px 略小一档 —— 抽屉内有纵向滚动条时正文宽只有 ~214px，
+   11.5px 时最后一个「心」会折到下一行（实测 2026-12-22），11px 正好单行放下。 */
+.drawer-friend{margin-top:6px;line-height:1.7;font-size:11px}
+.drawer-friend a{color:var(--blue-600)}
+.drawer-friend a:hover{color:var(--blue-700);text-decoration:underline}
+
 /* 左栏：服务器选择 + 干员展示模式（都放在 .drawer-bottom 里整体贴底） */
 .drawer-bottom{margin-top:auto;padding-bottom:10px;display:flex;flex-direction:column;gap:10px}
 .avgroup,.sgroup{

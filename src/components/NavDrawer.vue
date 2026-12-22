@@ -43,6 +43,8 @@ const site = useSiteStore();
  */
 const REPO_URL = 'https://github.com/Yjun233/akGachaData';
 const BILI_URL = 'https://space.bilibili.com/5555217';
+/** 友情链接（2026-12-22 用户要求）：左栏最底部图标下方单独一行文字链 */
+const FRIEND_URL = 'https://arkcake.vip';
 
 /** 当前服务器的卡池数据来源（署名用） */
 const bannerSource = computed(() => BANNER_SOURCES[site.server] ?? BANNER_SOURCES.sc);
@@ -189,6 +191,9 @@ const showCustom = ref(false);
             <path d="M8.4 5.6 6.1 2.8M15.6 5.6l2.3-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </a>
+      </div>
+      <div class="drawer-friend">
+        友情链接：<a :href="FRIEND_URL" target="_blank" rel="noreferrer">罗德岛蜜饼工坊 · 饼学数据中心</a>
       </div>
     </div>
   </aside>

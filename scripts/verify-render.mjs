@@ -1892,6 +1892,9 @@ try {
     /<a class="dlk" href="https:\/\/space\.bilibili\.com\/5555217" target="_blank" rel="noreferrer"/.test(uh), true);
   check('左栏底部：两个图标都是**内联 SVG**（不引图标库 / 图标字体）',
     count(uh, /class="dlk"[^>]*>\s*<svg viewBox="0 0 24 24"/g), 2);
+  /* 页脚友情链接（2026-12-22 加）：左栏最底部图标下方单独一行文字链 */
+  check('左栏底部：友情链接一行（罗德岛蜜饼工坊 · 饼学数据中心 → arkcake.vip）',
+    /<div class="drawer-friend">\s*友情链接：<a href="https:\/\/arkcake\.vip" target="_blank" rel="noreferrer">罗德岛蜜饼工坊 · 饼学数据中心<\/a>\s*<\/div>/.test(uh), true);
 
   check('UP 历史页：左栏导航五个顶级项 + 首次UP间隔的二级菜单都在',
     NAV_TOP.every((t) => uh.includes(t)) && NAV_SUB.every((t) => uh.includes(t)), true);
