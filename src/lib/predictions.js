@@ -2,12 +2,14 @@
  * 干员 UP 预测（`/predictions`）的纯函数：筛选、排序、职业分组。
  *
  * 数据来源：资源仓库的 `predictions_<server>.json`，结构
- *   `{ meta: { asOf, server, modelVersion, … }, items: { <scName>: {...} } }`
+ *   `{ meta: { asOf, server, serverName, modelVersion, … }, items: { <charId>: {...} } }`
  * 每条形如
- *   `{ operator, rarity, op_type, next_up, next_shop, next_cla, migrate }`
+ *   `{ rarity, op_type, next_up, next_shop, next_cla, migrate }`
  * ⚠️ 2026-12-21 起产物**不再有 `last_up` / `last_shop`**（那两行改按本站卡池数据现算，
  *    见下方 `PRED_FIELD_ROWS` 的 `fromBanner`），别指望从 `pred` 里读到这两个键。
- * ⚠️ 2026-12-23 起产物**也不再有每条一个的 `at`**，预测基准日只看 `meta.asOf`。
+ * ⚠️ 2026-12-23 起产物**也不再有每条一个的 `at`**（基准日只看 `meta.asOf`），
+ *    也没有 `server` / `operator`；`items` 的键从 scName 换成 **charId**
+ *    （`operators.json` 的键），行名靠干员表反查回 scName —— 见 `predOpOf`。
  * ⚠️ 部分字段是**空串**（表示「没有这一项预测」），界面必须显示成 `—`，不能当成普通文案拼。
  * ⚠️ **职业**不在预测文件里 —— 要从 `operators.json` 的 `profession` 补；
  *    预测的 `rarity` 则直接用文件里的值（它是模型侧的判据，别拿干员表覆盖）。
@@ -63,14 +65,30 @@ export function isReleased(release, today) {
   return !!release && !!today && release <= today;
 }
 
+/** charId → 干员（operators.json 按 scName 索引，这里按 charId 反建一份） */
+function charIndex(operatorByName) {
+  const byChar = new Map();
+  for (const op of Object.values(operatorByName || {})) {
+    if (op?.charId) byChar.set(op.charId, op);
+  }
+  return byChar;
+}
+
+/** 产物键 → 干员：新产物按 charId，旧夹具可能直接是 scName —— 两种都认 */
+const predOpOf = (key, operatorByName, byChar) => operatorByName?.[key] || byChar.get(key) || null;
+
 /**
- * 产物里**参与展示**的干员名 = 全部 `items` 的键（限定、未实装都算）。
+ * 产物里**参与展示**的干员名（scName；限定、未实装都算）。`items` 的键是 charId，
+ * 这里用干员表反查回 scName（查不到就退回原键）。
  * 页面上的总数 / 筛选候选池 / 列表都走它，保证「分母」与「列表」同一口径。
  *
  * @param {object|null} payload `{ meta, items }`
+ * @param {object}      operatorByName 干员表（按 scName 索引）
  */
-export function predictionNames(payload) {
-  return Object.keys(payload?.items || {});
+export function predictionNames(payload, operatorByName) {
+  const byChar = charIndex(operatorByName);
+  return Object.keys(payload?.items || {})
+    .map((key) => predOpOf(key, operatorByName, byChar)?.scName || key);
 }
 
 /** 筛选状态的初始值（`rarity: 0` = 全部星级） */
@@ -220,8 +238,10 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
   const rarity = Number(filters.rarity) || 0;
   const professions = new Set(filters.professions || []);
   const rows = [];
-  for (const [name, pred] of Object.entries(items)) {
-    const op = operatorByName?.[name] || null;
+  const byChar = charIndex(operatorByName);
+  for (const [key, pred] of Object.entries(items)) {
+    const op = predOpOf(key, operatorByName, byChar);
+    const name = op?.scName || key;
     const release = opReleaseDate(op, server);
     const r = pred?.rarity ?? op?.rarity ?? 0;
     if (rarity && r !== rarity) continue;
@@ -260,7 +280,7 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
  */
 export function predictionProfessions(payload, operatorByName) {
   const counts = new Map();
-  for (const name of predictionNames(payload)) {
+  for (const name of predictionNames(payload, operatorByName)) {
     const profession = operatorByName?.[name]?.profession || '未分类';
     counts.set(profession, (counts.get(profession) || 0) + 1);
   }
