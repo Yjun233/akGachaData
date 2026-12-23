@@ -22,6 +22,8 @@ import { CAT_COLOR, SHOP, UP_SORT_ROWS } from '../src/lib/constants.js';
 import {
   OP_NAME_COL_W, OP_NAME_PAD, OP_NAME_MAX_FS, OP_NAME_MIN_FS, opNameWidth, opNameFontSize,
 } from '../src/lib/opNameFit.js';
+/* 干员日英名（悬停 title / 下拉别名，纯模块可直接 import） */
+import { opAlias } from '../src/lib/opFields.js';
 /* 框架包用 Node 原生 import（Vite SSR 会把它们外部化，与组件里用的是同一份实例）；
    只有 .vue / 业务模块才走 vite.ssrLoadModule。 */
 import { createSSRApp } from 'vue';
@@ -85,6 +87,12 @@ const check = (label, actual, expected) => {
   results.push({ ok: String(actual) === String(expected), label, actual, expected });
 };
 const count = (s, re) => (s.match(re) || []).length;
+/** Vue SSR 的属性转义（干员 title 里可能出现撇号 / 引号，如 Ch'en / Kal'tsit） */
+const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+/** 把字符串转义成可安全塞进 `new RegExp(...)` 的片段 */
+const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** 某个 `<input>` 的 value 属性 —— 日期框「初始有没有填上默认值」只能这样验 */
 const dateVal = (html, id) => {
   const tag = (new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(html) || [''])[0];
@@ -316,6 +324,11 @@ try {
     && count(opSel.html, /class="opchip"/g) === 1, true);
   check('卡池列表右栏：搜索框提示写明支持拼音 / 首字母',
     /名字 \/ 全拼 \/ 首字母/.test(opSel.html), true);
+  check('卡池列表右栏：已选干员 chip 的悬停提示含日文名 / 英文名 + 移除动作',
+    (() => {
+      const alias = opAlias(banners.store.operators[opA]);
+      return alias !== '' && opSel.html.includes(`title="${escAttr(alias)} · 移除 ${opA}"`);
+    })(), true);
   check('卡池列表：选中一位干员 = 该干员 UP 过的卡池数',
     opSel.store.bannerRows.length,
     opSel.store.banners.filter((b) => b.upOperators.some((o) => o.scCharName === opA)).length);
@@ -2444,7 +2457,7 @@ try {
      但 OpTag 仍用干员名回查 store 的完整对象（补 rarity 等），名字走 `lib/opFields.js`
      的 `opName()` —— 两种形状（scName / scCharName）都能取到。 */
   check('卡池列表 OpTag：用干员名回查 store 的完整干员对象（名字经 opName 归一）',
-    /import \{ opName \} from '\.\.\/lib\/opFields\.js'/.test(opTagSrc)
+    /import \{[^}]*\bopName\b[^}]*\} from '\.\.\/lib\/opFields\.js'/.test(opTagSrc)
     && /site\.operators\[name\.value\]/.test(opTagSrc), true);
   const fupViewSrc = fs.readFileSync(path.join(ROOT, 'src/views/FirstUpView.vue'), 'utf8');
   /* echarts 的 symbol:'image://…' 只是贴图、**不能裁剪**，所以图片模式改用手绘 + clipPath */
@@ -3273,6 +3286,22 @@ try {
       && /siteCustomEntries\(site\.siteCustomByServer/.test(dlgSrc), true);
     check('自定义卡池弹窗：含网站按钮没数据时置灰（本地 + 网站都为空才 disabled）',
       /:disabled="!myList\.length && !siteList\.length"[\s\S]{0,260}@click="copyTableWithSite"/.test(dlgSrc), true);
+    /* 日英名（2026-12-24 用户要求）：
+       · 全站干员名的悬停 title 显示日文名 / 英文名（各页面的断言在下面「干员名悬停提示」一节）；
+       · 下拉选项里**直接把日英名写出来**仅限自定义卡池弹窗的干员筛选（`show-alias`）。 */
+    {
+      const pickerSrc = fs.readFileSync(path.join(ROOT, 'src/components/OpPicker.vue'), 'utf8');
+      const fdSrc = fs.readFileSync(path.join(ROOT, 'src/components/FilterDrawer.vue'), 'utf8');
+      check('自定义卡池弹窗：三个干员多选都开了 `show-alias`（下拉选项写日文名 / 英文名）',
+        count(dlgSrc, /<OpPicker/g) === 3 && count(dlgSrc, /show-alias/g) === 3, true);
+      check('干员多选：日英名只在 `showAlias` 时写进下拉选项（右栏干员筛选不传 → 仅限自定义卡池窗口）',
+        /showAlias: \{ type: Boolean, default: false \}/.test(pickerSrc)
+        && /v-if="showAlias && it\.alias" class="opsug-alias"/.test(pickerSrc)
+        && /alias: opAlias\(site\.operators\[n\]\)/.test(pickerSrc)
+        && !/show-alias|showAlias/.test(fdSrc), true);
+      check('干员多选：下拉选项的日英名有配套样式（`.opsug-alias` 灰色小字）',
+        /\.opsug-item > \.opsug-alias\{[^}]*font-size:11px/.test(cssAll), true);
+    }
     check('自定义卡池弹窗：没开子窗时不渲染它（`showJson` 默认 false）',
       !/cbd-mask-top/.test(html), true);
 
@@ -3791,6 +3820,18 @@ try {
     check('预测页：选中的干员出现在列表里', one.html.includes(firstName), true);
     check('预测页：没选任何干员时一张卡都不高亮',
       count(pred.html, /is-picked/g), 0);
+    /* 干员名悬停显示日文名 / 英文名（2026-12-24）：卡片上的名字 span 带 title */
+    {
+      const firstAlias = opAlias(firstRow.op || pred.store.operators[firstRow.name]);
+      check('预测页：卡片上的干员名悬停显示日文名 / 英文名',
+        firstAlias !== ''
+        && new RegExp(`class="pred-op-name"[^>]*title="${reEsc(escAttr(firstAlias))}"`).test(ph), true);
+      const predViewSrc2 = fs.readFileSync(path.join(ROOT, 'src/views/PredictionsView.vue'), 'utf8');
+      const predDlgSrc2 = fs.readFileSync(path.join(ROOT, 'src/components/PredictionDialog.vue'), 'utf8');
+      check('预测弹窗：干员表从预测页传下去（弹窗标题与卡池信息弹窗的悬停提示共用）',
+        /:operators="site\.operators"/.test(predViewSrc2)
+        && /:operators="operators"/.test(predDlgSrc2), true);
+    }
 
     /* 弹窗：裸 SSR（与 CrossServerUpDialog 同一做法），钉「基准日」与「空串显示 —」。
        ⚠️ 这里仍用**人造全空字段**当夹具（六行全空，断言最全）；真实数据里的空值样本见下一段
@@ -3827,6 +3868,18 @@ try {
        撞上会让这一行文字居中、行首不靠左（2026-12-19 用户报的 bug）。 */
     check('预测弹窗：空值行不借用全站 `.empty` 的样式（否则文字居中、行首不靠左）',
       /class="[^"]*empty/.test(dialogHtml), false);
+    /* 真实干员（带完整 `op` + 传入 operators）→ 标题干员名的 title 写日文名 / 英文名 */
+    {
+      const realRow = pred.store.predictionRows[0];
+      const realAlias = opAlias(realRow.op || pred.store.operators[realRow.name]);
+      const realDlgHtml = await renderToString(createSSRApp(PredictionDialog, {
+        row: realRow, asOf: payload.meta.asOf, meta: payload.meta, serverLabel: '国服',
+        operators: pred.store.operators,
+      }));
+      check('预测弹窗：标题干员名悬停显示日文名 / 英文名',
+        realAlias !== ''
+        && new RegExp(`class="pred-hd-name"[^>]*title="${reEsc(escAttr(realAlias))}"`).test(realDlgHtml), true);
+    }
     /* 「上次 UP / 上次进店」（2026-12-20 用户要求）：**不用预测产物里的文案**，
        改按本站卡池数据（`allBanners`，总是含自定义）现算；查不到 → 「无记录」；
        有记录 → 「开始日期 + 卡池名」+【查看】，点开单期卡池信息弹窗（样式同跨服「查看」）。 */
@@ -3977,6 +4030,94 @@ try {
     globalThis.fetch = realFetch;
     check('预测：真正跑一次首屏加载，全程没有 predictions_*.json 请求',
       seen.filter((u) => /predictions_/.test(u)).length, 0);
+  }
+
+  /* ---------------- 干员名悬停提示：日文名 / 英文名（2026-12-24 用户要求） ----------------
+     全站所有显示干员名字的地方都挂 `title`（口径 = `lib/opFields.js` 的 `opAlias()`）：
+     · 卡池列表 / 卡池卡片：文字标签（OpTag）与头像（AvatarImg，图片模式的 title）；
+     · 出率提升记录（StatTable）：名字 `<b>`、气泡 UP 名单、长方形头像；
+     · 首次UP间隔·表格版：名字 `<b>`、头像；UP 历史：左侧干员名列；
+     · 干员UP预测：卡片名字、弹窗标题；跨服对比弹窗 / 单期卡池信息弹窗：干员标签；
+     · 干员多选（OpPicker）：候选与已选 chip 的 title（下拉里直接写日英名仅自定义卡池弹窗，
+       那条在自定义弹窗一节里钉）。 */
+  {
+    const ops = stats.store.operators;
+    /* ① 卡池列表：文字标签 */
+    const bhName = banners.store.banners
+      .flatMap((b) => b.upOperators.map((o) => o.scCharName))
+      .find((n) => opAlias(ops[n]));
+    const bhAlias = escAttr(opAlias(ops[bhName]));
+    check('悬停提示：卡池列表文字标签（OpTag）带日文名 / 英文名 title',
+      !!bhName && new RegExp(
+        `<span[^>]*(?:class="tag[^"]*"[^>]*title="${reEsc(bhAlias)}"|title="${reEsc(bhAlias)}"[^>]*class="tag[^"]*")`,
+      ).test(bh), true);
+    /* ② 统计表：名字 <b> + 气泡里的 UP 名单（源码钉）+ 图片模式头像 */
+    const statRow = stats.store.statRows.find((r) => opAlias(ops[r.name]));
+    const statAlias = escAttr(opAlias(ops[statRow.name]));
+    check('悬停提示：出率提升记录的名字格（<b>）带日文名 / 英文名 title',
+      new RegExp(`<b[^>]*title="${reEsc(statAlias)}"[^>]*>${reEsc(statRow.name)}</b>`).test(sh), true);
+    const statSrc2 = fs.readFileSync(path.join(ROOT, 'src/components/StatTable.vue'), 'utf8');
+    check('悬停提示：统计表气泡里的 UP 名单也带 title（与名字格同源 opAlias）',
+      /:title="opAlias\(opOf\(r\.name\)\) \|\| undefined"/.test(statSrc2)
+      && /:title="opAlias\(opOf\(o\.name\)\) \|\| undefined"/.test(statSrc2), true);
+    /* ③ 图片模式头像：title 也是日英名（不是只写中文名） */
+    check('悬停提示：图片模式头像（AvatarImg）的 title 写日文名 / 英文名（统计表 / 卡池列表）',
+      new RegExp(`<img[^>]*title="${reEsc(statAlias)}"`).test(imgStats.html)
+      && (() => {
+        const imgName = banners.store.banners
+          .flatMap((b) => b.upOperators.map((o) => o.scCharName))
+          .find((n) => opAlias(ops[n]));
+        return new RegExp(`<img[^>]*title="${reEsc(escAttr(opAlias(ops[imgName])))}"`).test(imgBanners.html);
+      })(), true);
+    /* ④ 首次UP间隔·表格版：名字 <b> 与图片模式头像 */
+    const ftName = ft.store.firstUp.six[0].name;
+    const ftAlias = escAttr(opAlias(ops[ftName]));
+    check('悬停提示：首次UP间隔表格版的名字格（<b>）带日文名 / 英文名 title',
+      new RegExp(`<b[^>]*title="${reEsc(ftAlias)}"[^>]*>${reEsc(ftName)}</b>`).test(ftHtml), true);
+    /* ⑤ UP 历史一览：左侧每人一行名字都带 title，且与干员表逐一对上 */
+    const tlHeads = [...uh.matchAll(/<div[^>]*class="tl-name"[^>]*title="([^"]*)"[^>]*>([^<]+)<\/div>/g)];
+    check('悬停提示：UP 历史页左侧干员名（每人一行）全部带日文名 / 英文名 title',
+      tlHeads.length === 95
+      && tlHeads.every((m) => m[1] === escAttr(opAlias(ops[m[2]]))), true);
+    /* ⑥ 单期卡池信息弹窗：干员标签带 title（operators 由 PredictionDialog 透传） */
+    const { default: BannerInfoDialog2 } = await vite.ssrLoadModule('/src/components/BannerInfoDialog.vue');
+    const infoBanner = banners.store.publishedBanners
+      .find((b) => b.upOperators?.some((o) => opAlias(ops[o.scCharName])));
+    const infoOp = infoBanner?.upOperators.find((o) => opAlias(ops[o.scCharName]));
+    const infoHtml2 = infoOp
+      ? await renderToString(createSSRApp(BannerInfoDialog2, {
+        banner: infoBanner, highlight: '', operators: ops,
+      }))
+      : '';
+    check('悬停提示：单期卡池信息弹窗的干员标签带日文名 / 英文名 title',
+      !!infoOp && infoHtml2.includes(`title="${escAttr(opAlias(ops[infoOp.scCharName]))}"`), true);
+    /* ⑦ 跨服对比弹窗：干员标签带 title（operators 由 CrossServerView 传入） */
+    const { default: UpDlg2 } = await vite.ssrLoadModule('/src/components/CrossServerUpDialog.vue');
+    const upSix = stats.store.statRows.find((r) => r.rarity === 6 && opAlias(ops[r.name]))?.name;
+    const upFive = stats.store.statRows.find((r) => r.rarity === 5 && opAlias(ops[r.name]))?.name;
+    const upRow2 = {
+      name: '夹具池', type: 'joint', servers: ['sc'],
+      banners: {
+        sc: {
+          startDate: '2026-01-01',
+          upOperators: [
+            { scCharName: upSix, rarity: 6, isLimited: false, isShop: false },
+            { scCharName: upFive, rarity: 5, isLimited: false, isShop: false },
+          ],
+        },
+        en: null, tc: null,
+      },
+      scStart: '2026-01-01', enStart: null, tcStart: null,
+      gapEnSc: null, gapTcSc: null, gapTcEn: null, up6Same: null, up5Same: null,
+    };
+    const upDlgHtml2 = await renderToString(createSSRApp(UpDlg2, { row: upRow2, operators: ops }));
+    check('悬停提示：跨服对比弹窗的干员标签带日文名 / 英文名 title（六星 / 五星都覆盖）',
+      !!upSix && !!upFive
+      && upDlgHtml2.includes(`title="${escAttr(opAlias(ops[upSix]))}"`)
+      && upDlgHtml2.includes(`title="${escAttr(opAlias(ops[upFive]))}"`), true);
+    /* ⑧ 接线：跨服页把干员表传给弹窗（否则上面的 title 没数据） */
+    const crossSrc = fs.readFileSync(path.join(ROOT, 'src/views/CrossServerView.vue'), 'utf8');
+    check('悬停提示：跨服页把干员表传给 CrossServerUpDialog', /:operators="site\.operators"/.test(crossSrc), true);
   }
 
   /* ---------------- 自定义卡池：**加载时自动删除**被覆盖的自设 ----------------

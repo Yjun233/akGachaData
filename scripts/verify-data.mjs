@@ -26,6 +26,7 @@ import {
 } from '../src/lib/upTimeline.js';
 import { bannerRows, emptyFilters } from '../src/lib/banners.js';
 import { ensurePinyin, matchOperator, searchOperators } from '../src/lib/opSearch.js';
+import { opAlias } from '../src/lib/opFields.js';
 import { diffDays, shiftYears, shiftDays, enforceRangeOrder, localToday } from '../src/lib/date.js';
 import { extractDate, findDates, installDatePaste } from '../src/lib/datePaste.js';
 import { BANNER_CATEGORIES, TYPE_LABEL } from '../src/lib/constants.js';
@@ -2024,6 +2025,19 @@ check('干员表：tcName 每位齐全、互不重复、不与别的干员 scNam
     && new Set(tc).size === all.length
     && all.every((o) => !opsByScName[o.tcName] || o.tcName === o.scName);
 })(), true);
+
+/* ---- 干员名的悬停文本 / 下拉别名（日文名与英文名，2026-12-24 用户要求） ----
+   口径收在 `lib/opFields.js` 的 `opAlias()`：`日文名 / 英文名`；两者完全相同只写一次；
+   缺哪个只写另一个；两个都没有给空串（调用方据此不写 `title`）。 */
+check('干员别名：日文名 / 英文名 按「日 / 英」拼出',
+  opAlias(opsByScName['银灰']), `${opsByScName['银灰'].jpName} / ${opsByScName['银灰'].enName}`);
+check('干员别名：日文名与英文名完全相同只写一次（Mon3tr / W / 未实装照抄 enName 的那些）',
+  opAlias(opsByScName['Mon3tr']), 'Mon3tr');
+check('干员别名：缺一个只写另一个，两个都没有给空串（不炸）',
+  `${opAlias({ jpName: 'アーミヤ', enName: '' })}|${opAlias({ enName: 'Amiya' })}|${opAlias(null)}|${opAlias({})}`,
+  'アーミヤ|Amiya||');
+check('干员表：每位干员都能拼出日英名（悬停提示不会空着）',
+  Object.values(opsByScName).every((o) => !!opAlias(o)), true);
 
 /* ---- 批量粘贴的繁中名（2026-12-23 用户要求）----
    粘贴里写 `銀灰` / `凱爾希` 与写 `银灰` / `凯尔希` 等价：`resolveOpName` 先归一成国服名，

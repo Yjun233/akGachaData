@@ -26,6 +26,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSiteStore } from '../stores/site.js';
 import { buildUpTimeline, chartHeight, minInnerWidth, TL } from '../lib/upTimeline.js';
 import { preloadAvatar, onAvatarLoad } from '../lib/avatars.js';
+import { opAlias } from '../lib/opFields.js';
 import EChart from '../components/EChart.vue';
 import { useDragPan } from '../composables/useDragPan.js';
 import { TIP_GAP } from '../lib/chartTooltip.js';
@@ -187,6 +188,7 @@ const filterText = computed(() => {
             <div
               v-for="r in rows" :key="r.name" class="tl-name"
               :style="{ height: TL.rowH + 'px', lineHeight: TL.rowH + 'px' }"
+              :title="opAlias(site.operators[r.name]) || undefined"
             >{{ r.name }}</div>
           </div>
           <div class="tl-body">

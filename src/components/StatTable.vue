@@ -29,6 +29,7 @@ import { tipOps } from '../lib/bannerTip.js';
    ⚠️ 别把这段说明写成 HTML 注释塞进 `<td>` 里：Vue SSR 会**原样输出**注释，于是
      「`<td class="opcell">` 紧跟 `<b>`」这类相邻匹配就断了（2026-10-16 真踩过）。 */
 import { opNameStyle } from '../lib/opNameFit.js';
+import { opAlias } from '../lib/opFields.js';
 import AvatarImg from './AvatarImg.vue';
 import { useSiteStore } from '../stores/site.js';
 
@@ -240,7 +241,7 @@ const onSort = (key) => site.toggleStatSort(props.tableId, key);
           </td>
           <td class="wrapcell">
             <AvatarImg v-if="isImage" :op="opOf(r.name)" shape="square" img-class="avt-rect" />
-            <b v-else :style="opNameStyle(r.name)">{{ r.name }}</b>
+            <b v-else :style="opNameStyle(r.name)" :title="opAlias(opOf(r.name)) || undefined">{{ r.name }}</b>
           </td>
           <!-- 出率提升 -->
           <td
@@ -302,6 +303,7 @@ const onSort = (key) => site.toggleStatSort(props.tableId, key);
           <span
             v-for="o in g.ops" :key="o.name" class="endtip-op"
             :class="{ cur: o.name === tip.op }"
+            :title="opAlias(opOf(o.name)) || undefined"
           ><i v-if="o.limited" class="mk mk-lim">限</i><i v-if="o.shop" class="mk mk-shop">店</i>{{ o.name }}</span>
         </div>
       </div>

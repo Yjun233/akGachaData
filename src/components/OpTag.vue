@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue';
 import AvatarImg from './AvatarImg.vue';
-import { opName } from '../lib/opFields.js';
+import { opAlias, opName } from '../lib/opFields.js';
 import { useSiteStore } from '../stores/site.js';
 
 const props = defineProps({
@@ -28,6 +28,8 @@ const site = useSiteStore();
  */
 const name = computed(() => opName(props.op));
 const fullOp = computed(() => site.operators[name.value] || props.op);
+/** 悬停提示：日文名 / 英文名（查不到完整干员对象时为空 → 不写 title） */
+const alias = computed(() => opAlias(fullOp.value));
 
 const isImage = computed(() => site.avatarMode === 'image');
 const hasBadge = computed(() => props.op.isLimited || props.op.isShop);
@@ -42,7 +44,7 @@ const hasBadge = computed(() => props.op.isLimited || props.op.isShop);
     </span>
   </span>
 
-  <span v-else class="tag" :class="'r' + op.rarity">
+  <span v-else class="tag" :class="'r' + op.rarity" :title="alias || undefined">
     <template v-if="mark">
       <i v-if="op.isLimited" class="mk mk-lim" title="限定干员（不参与统计）">限</i>
       <i v-if="op.isShop" class="mk mk-shop" title="商店兑换">店</i>

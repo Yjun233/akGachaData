@@ -22,6 +22,7 @@ import { useSiteStore } from '../stores/site.js';
 import AvatarImg from '../components/AvatarImg.vue';
 import PredictionDialog from '../components/PredictionDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
+import { opAlias } from '../lib/opFields.js';
 import { lastUpShopBanners, predTypeClass, predTypeLabel } from '../lib/predictions.js';
 
 const site = useSiteStore();
@@ -103,7 +104,7 @@ watch(() => site.server, (id) => {
         <AvatarImg v-if="isImage" :op="r.op || { scName: r.name }" shape="square" img-class="pred-av" />
         <span v-else class="pred-init" aria-hidden="true">{{ nameInitial(r.name) }}</span>
         <span class="pred-op-main">
-          <span class="pred-op-name">{{ r.name }}</span>
+          <span class="pred-op-name" :title="opAlias(r.op || site.operators[r.name]) || undefined">{{ r.name }}</span>
           <span class="pred-op-meta">
             <span class="pred-op-stars">★{{ r.rarity }} · {{ r.profession || '—' }}</span>
             <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ predTypeLabel(r.pred.op_type) }}</span>
@@ -114,7 +115,7 @@ watch(() => site.server, (id) => {
 
     <PredictionDialog
       v-if="opened" :row="opened" :as-of="asOf" :meta="payload?.meta || {}" :image="isImage"
-      :server-label="serverLabel"
+      :server-label="serverLabel" :operators="site.operators"
       :last-up-banner="lastBanners.up" :last-shop-banner="lastBanners.shop"
       @close="opened = null"
     />

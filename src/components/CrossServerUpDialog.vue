@@ -22,12 +22,15 @@ import { computed, ref } from 'vue';
 import {
   CROSS_DIFF_SERVERS, CROSS_SERVER_LABELS, CROSS_SERVERS, diffSlots, upDiffByRarity,
 } from '../lib/crossServer.js';
+import { opAlias } from '../lib/opFields.js';
 
 const props = defineProps({
   /** `lib/crossServer.js` 的 CrossRow */
   row: { type: Object, required: true },
   /** 初始就选中哪一服的差异对比（`en` / `tc` / `null`）。**主要给核对脚本用** —— 默认不选 */
   initialDiff: { type: String, default: null },
+  /** 干员表（名字 → 完整干员）—— 给干员名的日英名悬停提示用；不传就不写 title */
+  operators: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['close']);
 
@@ -137,6 +140,7 @@ function onClose() {
               <span
                 v-for="o in upOf(s, 6)" :key="o.scCharName" class="tag r6"
                 :class="{ 'is-diff': isDiff(s, o.scCharName) }"
+                :title="opAlias(operators[o.scCharName]) || undefined"
               >
                 <i v-if="o.isLimited" class="mk mk-lim" title="限定干员">限</i>
                 <i v-if="o.isShop" class="mk mk-shop" title="商店兑换">店</i>{{ o.scCharName }}
@@ -148,6 +152,7 @@ function onClose() {
               <span
                 v-for="o in upOf(s, 5)" :key="o.scCharName" class="tag r5"
                 :class="{ 'is-diff': isDiff(s, o.scCharName) }"
+                :title="opAlias(operators[o.scCharName]) || undefined"
               >
                 <i v-if="o.isLimited" class="mk mk-lim" title="限定干员">限</i>
                 <i v-if="o.isShop" class="mk mk-shop" title="商店兑换">店</i>{{ o.scCharName }}

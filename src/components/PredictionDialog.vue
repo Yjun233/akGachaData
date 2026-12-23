@@ -30,6 +30,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AvatarImg from './AvatarImg.vue';
 import BannerInfoDialog from './BannerInfoDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
+import { opAlias } from '../lib/opFields.js';
 import { PRED_FIELD_ROWS, bannerRecordText, predTypeClass, splitPredKeywords } from '../lib/predictions.js';
 
 const props = defineProps({
@@ -47,6 +48,8 @@ const props = defineProps({
   lastUpBanner: { type: Object, default: null },
   /** 上次进店的卡池（本站卡池数据现算；null = 无记录） */
   lastShopBanner: { type: Object, default: null },
+  /** 干员表（名字 → 完整干员）—— 给干员名 / 卡池信息弹窗的日英名悬停提示用；不传就不写 title */
+  operators: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['close']);
 
@@ -97,9 +100,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="cbd-box pred-box" role="dialog" aria-modal="true" :aria-label="`${row.name} 的 UP 预测`">
       <div class="cbd-hd">
         <span class="h pred-hd">
-          <AvatarImg v-if="image" :op="row.op || { scName: row.name }" shape="square" img-class="pred-av-lg" />
+          <AvatarImg v-if="image" :op="row.op || operators[row.name] || { scName: row.name }" shape="square" img-class="pred-av-lg" />
           <span v-else class="pred-init" aria-hidden="true">{{ nameInitial(row.name) }}</span>
-          <span class="pred-hd-name">{{ row.name }}</span>
+          <span class="pred-hd-name" :title="opAlias(row.op || operators[row.name]) || undefined">{{ row.name }}</span>
         </span>
         <button class="drawer-close" type="button" title="关闭" @click="emit('close')">✕</button>
       </div>
@@ -144,7 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
     <!-- 上次 UP / 上次进店后面的【查看】：叠在本弹窗上面看那一期卡池 -->
     <BannerInfoDialog
-      v-if="infoBanner" :banner="infoBanner" :highlight="row.name"
+      v-if="infoBanner" :banner="infoBanner" :highlight="row.name" :operators="operators"
       @close="infoBanner = null"
     />
   </div>

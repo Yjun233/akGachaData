@@ -31,6 +31,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { ensurePinyin, searchOperators } from '../lib/opSearch.js';
 import { midTag } from '../lib/customBanners.js';
+import { opAlias } from '../lib/opFields.js';
 import { useSiteStore } from '../stores/site.js';
 
 const props = defineProps({
@@ -47,6 +48,8 @@ const props = defineProps({
   inputId: { type: String, default: '' },
   /** 禁用：灰掉、不可编辑（不加载拼音、不出候选、不能加 / 删） */
   disabled: { type: Boolean, default: false },
+  /** 下拉选项里把「日文名 / 英文名」写在名字后面 —— **仅自定义卡池弹窗传 true**（2026-12-24） */
+  showAlias: { type: Boolean, default: false },
 });
 const emit = defineEmits(['update:modelValue']);
 
@@ -88,9 +91,15 @@ function marks(n) {
     midTip: mid === '中' ? '已属中坚寻访' : '仍在标准寻访',
   };
 }
-/** 候选 / 已选都先算好标记，模板里就不用对同一位干员反复查表 */
-const shownItems = computed(() => shown.value.map((n) => ({ name: n, ...marks(n) })));
-const chipItems = computed(() => props.modelValue.map((n) => ({ name: n, ...marks(n) })));
+/** 候选 / 已选都先算好标记与日英名，模板里就不用对同一位干员反复查表 */
+const opItem = (n) => ({ name: n, ...marks(n), alias: opAlias(site.operators[n]) });
+const shownItems = computed(() => shown.value.map(opItem));
+const chipItems = computed(() => props.modelValue.map(opItem));
+/** chip 的悬停提示：日文名 / 英文名 + 原有操作提示（没有别名时保持原样） */
+function chipTitle(it) {
+  const base = props.disabled ? it.name : `移除 ${it.name}`;
+  return it.alias ? `${it.alias} · ${base}` : base;
+}
 
 /** 输入框外面那层（浮层的定位基准） */
 const boxEl = ref(null);
@@ -164,10 +173,11 @@ function drop(n) {
         <div v-if="showEmpty" class="opsug-empty">{{ emptyHint || '没有匹配的干员' }}</div>
         <button
           v-for="it in shownItems" :key="it.name" class="opsug-item" type="button"
+          :title="it.alias || undefined"
           @mousedown.prevent @click="pick(it.name)"
         >
           <em v-if="it.mid" class="optag" :class="it.mid === '中' ? 'mid' : 'std'" :title="it.midTip">{{ it.mid }}</em>
-          <em v-if="it.rarity" class="optag rar" :class="`rar-${it.rarity}`">★{{ it.rarity }}</em>{{ it.name }}
+          <em v-if="it.rarity" class="optag rar" :class="`rar-${it.rarity}`">★{{ it.rarity }}</em>{{ it.name }}<span v-if="showAlias && it.alias" class="opsug-alias">{{ it.alias }}</span>
         </button>
       </div>
     </div>
@@ -175,7 +185,7 @@ function drop(n) {
     <div v-if="modelValue.length" class="opchips">
       <button
         v-for="it in chipItems" :key="it.name" class="opchip" type="button" :disabled="disabled"
-        :title="disabled ? it.name : `移除 ${it.name}`" @click="drop(it.name)"
+        :title="chipTitle(it)" @click="drop(it.name)"
       ><em v-if="it.mid" class="optag" :class="it.mid === '中' ? 'mid' : 'std'" :title="it.midTip">{{ it.mid }}</em><em v-if="it.rarity" class="optag rar" :class="`rar-${it.rarity}`">★{{ it.rarity }}</em>{{ it.name }}<i v-if="!disabled">×</i></button>
     </div>
   </div>

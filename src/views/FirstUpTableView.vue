@@ -48,6 +48,7 @@ import { firstUpCopyRows } from '../lib/tableCopy.js';
    ⚠️ 别把这段说明写成 HTML 注释塞进 `<td>` 里：Vue SSR 会**原样输出**注释，于是
      「`<td class="opcell">` 紧跟 `<b>`」这类相邻匹配就断了（2026-10-16 真踩过）。 */
 import { opNameStyle } from '../lib/opNameFit.js';
+import { opAlias } from '../lib/opFields.js';
 import {
   lastStdWord as lastStdWordOf, axisLabel, metricShort, modeFirstLabel, modeWord, firstUpRangeLabel,
 } from '../lib/firstUp.js';
@@ -173,7 +174,7 @@ const copyRows = computed(() => {
                   </td>
                   <td class="opcell">
                     <AvatarImg v-if="isImage" :op="opOf(r.name)" shape="square" img-class="avt-rect" />
-                    <b v-else :style="opNameStyle(r.name)">{{ r.name }}</b>
+                    <b v-else :style="opNameStyle(r.name)" :title="opAlias(opOf(r.name)) || undefined">{{ r.name }}</b>
                   </td>
                   <td class="num">{{ r.firstDate }}</td>
                   <td class="tl">{{ r.firstBanner || '—' }}</td>

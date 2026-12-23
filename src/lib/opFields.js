@@ -22,3 +22,17 @@ export const opName = (op) => op?.scName ?? op?.scCharName ?? '';
 
 /** 干员 charId（头像素材按它取）。取不到给 null */
 export const opCharId = (op) => op?.charId ?? null;
+
+/**
+ * 干员的**日文名 / 英文名**（悬停 `title` 与自定义卡池弹窗的下拉选项用，2026-12-24 用户要求）。
+ *
+ * 口径：`日文名 / 英文名`；两者完全相同时只写一次（如 `Mon3tr` / `W` / 未实装时 jpName 照抄 enName）；
+ * 缺哪个就只写另一个；两个都没有（自设强存的新干员 / 测试夹具）给空串，调用方据此不写 `title`。
+ * ⚠️ 入参必须是**完整干员对象**（`operators[name]`，卡池 `upOperators[i]` 里没有这两个字段）。
+ */
+export function opAlias(op) {
+  const jp = String(op?.jpName ?? '').trim();
+  const en = String(op?.enName ?? '').trim();
+  if (jp && en) return jp === en ? jp : `${jp} / ${en}`;
+  return jp || en;
+}

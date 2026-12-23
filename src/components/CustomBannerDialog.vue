@@ -370,7 +370,7 @@ async function copyTableWithSite() {
           <div class="cbd-oprow">
             <OpPicker
               v-model="form.star6" :pool="sixPool" :suggest="opSuggestSix"
-              placeholder="搜索六星：名字 / 全拼 / 首字母"
+              placeholder="搜索六星：名字 / 全拼 / 首字母" show-alias
             />
             <button
               class="btn" type="button" :disabled="!form.star6.length"
@@ -383,7 +383,7 @@ async function copyTableWithSite() {
           <div class="cbd-oprow">
             <OpPicker
               v-model="form.star5" :pool="fivePool" :suggest="opSuggestFive"
-              placeholder="搜索五星（复刻单六可留空）"
+              placeholder="搜索五星（复刻单六可留空）" show-alias
             />
             <button
               class="btn" type="button" :disabled="!form.star5.length"
@@ -396,7 +396,7 @@ async function copyTableWithSite() {
           <OpPicker
             v-model="form.shop" :pool="shopPool" :suggest="shopPool" :disabled="!hasShop(form.type)"
             :placeholder="hasShop(form.type) ? '搜索已选的六星 / 五星' : '这类卡池没有进店'"
-            empty-hint="请先在上面两组里选人"
+            empty-hint="请先在上面两组里选人" show-alias
           />
         </div>
       </div>

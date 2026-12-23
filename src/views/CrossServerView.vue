@@ -31,6 +31,6 @@ const openRow = ref(null);
   <div class="card">
     <CrossServerTable :rows="rows" @open="openRow = $event" />
 
-    <CrossServerUpDialog v-if="openRow" :row="openRow" @close="openRow = null" />
+    <CrossServerUpDialog v-if="openRow" :row="openRow" :operators="site.operators" @close="openRow = null" />
   </div>
 </template>

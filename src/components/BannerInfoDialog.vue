@@ -15,12 +15,15 @@
  */
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { CAT_CLASS, TYPE_LABEL } from '../lib/constants.js';
+import { opAlias } from '../lib/opFields.js';
 
 const props = defineProps({
   /** 卡池对象（`site.allBanners` 里的一期） */
   banner: { type: Object, required: true },
   /** 要高亮的干员名（空串 = 不高亮） */
   highlight: { type: String, default: '' },
+  /** 干员表（名字 → 完整干员）—— 给干员名的日英名悬停提示用；不传就不写 title */
+  operators: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['close']);
 
@@ -67,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <span
               v-for="o in g.ops" :key="o.scCharName" class="tag"
               :class="['r' + o.rarity, { 'binfo-cur': o.scCharName === highlight }]"
+              :title="opAlias(operators[o.scCharName]) || undefined"
             >
               <i v-if="o.isLimited" class="mk mk-lim" title="限定干员">限</i>
               <i v-if="o.isShop" class="mk mk-shop" title="商店兑换">店</i>{{ o.scCharName }}
