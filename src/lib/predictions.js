@@ -4,12 +4,13 @@
  * 数据来源：资源仓库的 `predictions_<server>.json`，结构
  *   `{ meta: { asOf, server, serverName, modelVersion, … }, items: { <charId>: {...} } }`
  * 每条形如
- *   `{ rarity, op_type, next_up, next_shop, next_cla, migrate }`
+ *   `{ charName, rarity, op_type, next_up, next_shop, next_cla, migrate }`
  * ⚠️ 2026-12-21 起产物**不再有 `last_up` / `last_shop`**（那两行改按本站卡池数据现算，
  *    见下方 `PRED_FIELD_ROWS` 的 `fromBanner`），别指望从 `pred` 里读到这两个键。
  * ⚠️ 2026-12-23 起产物**也不再有每条一个的 `at`**（基准日只看 `meta.asOf`），
  *    也没有 `server` / `operator`；`items` 的键从 scName 换成 **charId**
- *    （`operators.json` 的键），行名靠干员表反查回 scName —— 见 `predOpOf`。
+ *    （`operators.json` 的键），简中名在 `charName`，站点优先按干员表反查回 scName，
+ *    查不到再退回 `charName` / 原键 —— 见 `predOpOf`。
  * ⚠️ 部分字段是**空串**（表示「没有这一项预测」），界面必须显示成 `—`，不能当成普通文案拼。
  * ⚠️ **职业**不在预测文件里 —— 要从 `operators.json` 的 `profession` 补；
  *    预测的 `rarity` 则直接用文件里的值（它是模型侧的判据，别拿干员表覆盖）。
@@ -87,8 +88,8 @@ const predOpOf = (key, operatorByName, byChar) => operatorByName?.[key] || byCha
  */
 export function predictionNames(payload, operatorByName) {
   const byChar = charIndex(operatorByName);
-  return Object.keys(payload?.items || {})
-    .map((key) => predOpOf(key, operatorByName, byChar)?.scName || key);
+  return Object.entries(payload?.items || {})
+    .map(([key, pred]) => predOpOf(key, operatorByName, byChar)?.scName || pred?.charName || key);
 }
 
 /** 筛选状态的初始值（`rarity: 0` = 全部星级） */
@@ -241,7 +242,7 @@ export function predictionRows(payload, operatorByName, filters = {}, server = '
   const byChar = charIndex(operatorByName);
   for (const [key, pred] of Object.entries(items)) {
     const op = predOpOf(key, operatorByName, byChar);
-    const name = op?.scName || key;
+    const name = op?.scName || pred?.charName || key;
     const release = opReleaseDate(op, server);
     const r = pred?.rarity ?? op?.rarity ?? 0;
     if (rarity && r !== rarity) continue;
