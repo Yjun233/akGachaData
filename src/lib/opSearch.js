@@ -1,12 +1,13 @@
 /**
  * 干员名搜索（右栏「UP 干员」多选框的候选匹配，纯函数）。
  *
- * 一个干员要能被**五种写法**搜到：
+ * 一个干员要能被**六种写法**搜到：
  *  - 汉字名：`银灰`（也支持只打一部分，如 `银`）
  *  - **全拼**：`yinhui`（连续小写、不带分隔；粘来的 `yin hui` 也算，见 normalizeKeyword）
  *  - **拼音首字母**：`yh`
  *  - **英文名**：`SilverAsh`（由调用方通过 `aliasesOf` 提供 `enName`）
  *  - **日文名**：`シルバーアッシュ`（同上，`jpName`）
+ *  - **繁中名**：`銀灰`（同上，`tcName`；2026-12-23 用户要求）
  * 拉丁名（`W` / `Mon3tr`）没有汉字，就没有拼音可言 —— 键退化成名字本身，
  * 于是照名字搜（大小写不敏感）依然好使。
  *
@@ -78,7 +79,7 @@ export const normalizeKeyword = (q) => String(q ?? '')
 /** name → { name, lower, full, initials, alts }（全部小写），字典到位后只算一次 */
 const keysCache = new Map();
 
-/** 干员名 → 搜索用的键；`aliases` 是同一干员的英文名 / 日文名 */
+/** 干员名 → 搜索用的键；`aliases` 是同一干员的英文名 / 日文名 / 繁中名 */
 export function opSearchKeys(name, aliases = []) {
   const key = String(name ?? '');
   /* 别名影响结果 → 缓存键要把它们带上（同一位干员在不同服可能给不同别名） */
@@ -104,7 +105,7 @@ export function opSearchKeys(name, aliases = []) {
   return keys;
 }
 
-/** 这个名字是否命中关键词：汉字 / 全拼 / 首字母 / 英文 / 日文，子串命中任一即可 */
+/** 这个名字是否命中关键词：汉字 / 全拼 / 首字母 / 英文 / 日文 / 繁中，子串命中任一即可 */
 export function matchOperator(name, keyword, aliases = []) {
   const q = normalizeKeyword(keyword);
   if (!q) return true;
@@ -129,7 +130,7 @@ export function matchRank(name, keyword, aliases = []) {
  * @param {string[]} names    候选池（一般是 Object.keys(site.operators)）
  * @param {string}   keyword  搜索框里的字
  * @param {object}   opts     { exclude: 已选中的名字, limit: 最多返回几个,
- *                              aliasesOf: (name) => [英文名, 日文名] }
+ *                              aliasesOf: (name) => [英文名, 日文名, 繁中名] }
  */
 export function searchOperators(names, keyword, { exclude = [], limit = 30, aliasesOf = null } = {}) {
   const q = normalizeKeyword(keyword);

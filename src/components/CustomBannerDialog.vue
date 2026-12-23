@@ -16,7 +16,7 @@ import { BANNER_CATEGORIES, TYPE_LABEL } from '../lib/constants.js';
 import {
   CUSTOM_TYPES, NAME_PREFIX, RERUN_KINDS, autoStartDate, buildName, customTableRows,
   distributeOps, endDateOf, entryToForm, formToEntry, hasAutoStart, hasSerial, hasShop,
-  mergeOps, nextSerial, serialName, stripPrefix,
+  mergeOps, nextSerial, resolveOpName, serialName, stripPrefix,
 } from '../lib/customBanners.js';
 import { copyText, toTSV } from '../lib/clipboard.js';
 import { localToday } from '../lib/date.js';
@@ -157,6 +157,8 @@ watch(() => form.type, (t, prev) => {
      · **追加**而不是替换 —— 他的原话：「因为五星和六星需要分开粘贴」：先粘六星、再粘五星，
        两次都得留住（追加时按名字去重，重复的只提示不重复加）；
      · 名字与分隔符的处理全在 `lib` 的 `distributeOps()` / `splitList()`（`/ ／ | ｜ 、 , ; 空白` 都算分隔符）；
+     · **繁中名也认**（2026-12-23 用户要求）：`resolveOpName()` 先把 `tcName` 归一成国服名
+       （`銀灰` → `银灰`），去重 / 查星级 / 填进表单都用归一后的名字；
      · 认不出的**跳过**并列出来（不整条否决）；
      · 追加不动进店 —— 原有的人都还在，进店指向的名字仍然有效（`watch(shopPool)` 照旧兜底）。 */
 const pasteText = ref('');
@@ -166,7 +168,8 @@ const pasteMsg = ref(null);
 function applyPaste() {
   const txt = pasteText.value.trim();
   if (!txt) return;
-  const { six, five, unknown } = distributeOps(txt, (n) => site.operators[n]?.rarity ?? null);
+  const { six, five, unknown } = distributeOps(txt, (n) => site.operators[n]?.rarity ?? null,
+    (n) => resolveOpName(n, site.operators));
   if (!six.length && !five.length) {
     pasteMsg.value = {
       kind: 'err',

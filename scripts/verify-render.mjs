@@ -3189,6 +3189,8 @@ try {
       check('自定义卡池弹窗：切到「没有进店」的类型时清空 form.shop（灰掉的 chip 不能留在那儿）',
         /watch\(\(\) => form\.type[\s\S]{0,160}form\.shop = \[\]/.test(dlgSrc), true);
       const pickerSrc = fs.readFileSync(path.join(ROOT, 'src/components/OpPicker.vue'), 'utf8');
+      check('干员多选：搜索别名带繁中名（tcName，2026-12-23 用户要求）',
+        /return op \? \[op\.enName, op\.jpName, op\.tcName\] : \[\]/.test(pickerSrc), true);
       check('干员多选：支持 `disabled`（输入框 disabled / 不加不删 / 不加载拼音 / 灰显样式）',
         /disabled: \{ type: Boolean, default: false \}/.test(pickerSrc)
         && /:disabled="disabled"/.test(pickerSrc)
@@ -3201,7 +3203,8 @@ try {
         /批量粘贴/.test(html) && /placeholder="例如 老鲤/.test(html)
         && /:disabled="!pasteText\.trim\(\)"/.test(dlgSrc), true);
       check('自定义卡池弹窗：粘贴走 lib 的 distributeOps + mergeOps（**追加**去重，不动进店）',
-        /distributeOps\(txt, \(n\) => site\.operators\[n\]\?\.rarity \?\? null\)/.test(dlgSrc)
+        /distributeOps\(txt, \(n\) => site\.operators\[n\]\?\.rarity \?\? null,\s*\(n\) => resolveOpName\(n, site\.operators\)\)/.test(dlgSrc)
+        && /mergeOps, nextSerial, resolveOpName, serialName, stripPrefix/.test(dlgSrc)
         && /form\.star6 = mergeOps\(form\.star6, six\);[\s\S]{0,90}form\.star5 = mergeOps\(form\.star5, five\);/.test(dlgSrc)
         && (dlgSrc.match(/form\.shop = \[\]/g) || []).length === 1
         && /未识别/.test(dlgSrc), true);

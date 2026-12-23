@@ -34,7 +34,7 @@ import {
   SERIAL_TYPES, STORE_VERSION,
   autoStartDate, buildName, computeCanRerun, coveredBy, customTableRows, dedupe, distributeOps, endDateOf,
   entryToBanner,
-  formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial, serialName, serialOf,
+  formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial, resolveOpName, serialName, serialOf,
   loadEntries, migrateV1Entry, migrateV2Entry, midTag, opNames, parseImport, serialize,
   splitList, stripPrefix, summarizeCustom, toEntry, toOpList, validate,
 } from '../src/lib/customBanners.js';
@@ -1942,12 +1942,13 @@ check('干员搜索：空关键词不出候选',
 check('干员搜索：候选数量有上限',
   searchOperators(Array.from({ length: 50 }, () => '银灰'), 'yh', { limit: 5 }).length, 5);
 
-/* 英文名 / 日文名：别名来自 operators.json 的 enName / jpName（由调用方经 aliasesOf 提供）。
-   匹配时与中文名一样做归一化 —— 大小写、空格、撇号 / 变音符号都不影响。 */
+/* 英文名 / 日文名 / 繁中名：别名来自 operators.json 的 enName / jpName / tcName（由调用方经 aliasesOf 提供）。
+   匹配时与中文名一样做归一化 —— 大小写、空格、撇号 / 变音符号都不影响。
+   ⚠️ 繁中名（tcName）是 2026-12-23 用户要求加的：`OpPicker` 的 aliasesOf 要带它，下面那条断言钉着。 */
 const opsByScName = Object.fromEntries(Object.values(read('operators.json')).map((o) => [o.scName, o]));
 const aliasesOf = (n) => {
   const op = opsByScName[n];
-  return op ? [op.enName, op.jpName] : [];
+  return op ? [op.enName, op.jpName, op.tcName] : [];
 };
 check('干员搜索：英文名 / 日文名 都能命中',
   matchOperator('银灰', 'silverash', aliasesOf('银灰'))
@@ -1961,6 +1962,38 @@ const ALIAS_POOL = ['银灰', '艾雅法拉', '能天使'];
 check('干员搜索：按英文名 / 日文名也能把干员排到候选第一位',
   searchOperators(ALIAS_POOL, 'exusiai', { aliasesOf })[0] === '能天使'
   && searchOperators(ALIAS_POOL, 'エイヤ', { aliasesOf })[0] === '艾雅法拉', true);
+check('干员搜索：繁中名（tcName）也能命中并排到候选第一位',
+  matchOperator('银灰', '銀灰', aliasesOf('银灰'))
+  && matchOperator('银灰', '銀', aliasesOf('银灰'))
+  && searchOperators(ALIAS_POOL, '銀灰', { aliasesOf })[0] === '银灰'
+  && searchOperators(['银灰', '凯尔希', '艾雅法拉'], '凱爾', { aliasesOf })[0] === '凯尔希'
+  && !matchOperator('银灰', '臨光', aliasesOf('银灰')), true);
+check('干员表：tcName 每位齐全、互不重复、不与别的干员 scName 撞名（繁中名识别的前提）', (() => {
+  const all = Object.values(opsByScName);
+  const tc = all.map((o) => o.tcName);
+  return all.every((o) => !!o.tcName)
+    && new Set(tc).size === all.length
+    && all.every((o) => !opsByScName[o.tcName] || o.tcName === o.scName);
+})(), true);
+
+/* ---- 批量粘贴的繁中名（2026-12-23 用户要求）----
+   粘贴里写 `銀灰` / `凱爾希` 与写 `银灰` / `凯尔希` 等价：`resolveOpName` 先归一成国服名，
+   `distributeOps` 的去重 / 分流 / 返回名单都用归一后的名字；查不到的仍原样进 unknown。 */
+const pasteRarity = (n) => opsByScName[n]?.rarity ?? null;
+const pasteCanonical = (n) => resolveOpName(n, opsByScName);
+check('批量粘贴：繁中名也认，并归一成国服名再按星级分流',
+  (() => {
+    const r = distributeOps('銀灰/凱爾希/臨光', pasteRarity, pasteCanonical);
+    return `${r.six.join(',')}|${r.five.join(',')}|${r.unknown.length}`;
+  })(), '银灰,凯尔希|临光|0');
+check('批量粘贴：繁中名与国服名混着粘只算一次（`銀灰/银灰` → 一个 银灰）',
+  distributeOps('銀灰/银灰/凱爾希', pasteRarity, pasteCanonical).six.join(','), '银灰,凯尔希');
+check('批量粘贴：认不出的名字照旧原样进 unknown（`兜帽人`）',
+  distributeOps('銀灰/兜帽人', pasteRarity, pasteCanonical).unknown.join(','), '兜帽人');
+check('干员名归一：tcName → scName、scName 原样、认不出也原样',
+  resolveOpName('銀灰', opsByScName) === '银灰'
+  && resolveOpName('凯尔希', opsByScName) === '凯尔希'
+  && resolveOpName('兜帽人', opsByScName) === '兜帽人', true);
 
 /* ---------------- 数据不变量：进店标记只出现在「常驻标准 / 常驻中坚」上 ----------------
    UP 历史里「进店绿点」与「中坚甄选菱形」画在**同一个位置**（左上角），依据就是两者互斥

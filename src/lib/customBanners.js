@@ -178,6 +178,29 @@ export const splitList = (v) => {
 };
 
 /**
+ * 批量粘贴里的干员名归一：把**繁中名**（`operators.json` 的 `tcName`）换成站内通用的
+ * **国服名**（`scName`）—— 2026-12-23 用户要求「批量粘贴增加识别繁中名」。
+ *
+ * 三种情况都覆盖：
+ *  - 本来就是 `scName`（`银灰`）→ 原样返回（即使将来某个 `tcName` 与别的 `scName` 撞名，
+ *    也以国服名优先）；
+ *  - 是某个 `tcName`（`銀灰` / `凱爾希`）→ 返回对应的 `scName`（`银灰` / `凯尔希`）；
+ *  - 两个都不是（`兜帽人`）→ 原样返回，交给 `distributeOps` 归到 `unknown` 列出来。
+ * 干员表实测 237 位 `tcName` 齐全、互不重复、也不与任何 `scName` 撞名（verify-data 有断言）。
+ *
+ * @param {string} name 粘贴里的名字
+ * @param {Record<string, {scName:string, tcName?:string}>} operators 干员表（按 `scName` 索引，即 `site.operators`）
+ * @returns {string} 站内通用名（查不到就是原来的写法）
+ */
+export function resolveOpName(name, operators) {
+  if (operators[name]) return name;
+  for (const op of Object.values(operators)) {
+    if (op.tcName === name) return op.scName;
+  }
+  return name;
+}
+
+/**
  * 「批量粘贴」的干员名 → 按星级分流（2026-10-24 用户要求）。
  *
  * 输入是一整串名字（`老鲤/艾丽妮/凯尔希` 或 `林 / 赤刃明霄陈 / 可露希尔`），
@@ -187,25 +210,30 @@ export const splitList = (v) => {
  * - **按干员表里的星级自动分流**（六星 → `six`、五星 → `five`），不额外猜；
  * - **查不到的名字跳过**，进 `unknown` 让界面列出来（不错字就一个字都填不了太苛刻）；
  * - 同一串里**重复的名字只算一次**，返回顺序 = 粘贴顺序。
+ * - ⚠️ 2026-12-23 起支持**繁中名**：`canonicalOf` 先把写法归一（传 `resolveOpName`），
+ *   之后的去重 / 查星级 / 返回名单都用归一后的国服名（`銀灰` → `银灰`，`銀灰/银灰` 只算一次）；
+ *   只有 `unknown` 里保留用户原来的写法，方便他对照。
  *
  * @param {string|string[]} text
  * @param {(name:string)=>number|null} rarityOf 名字 → 星级（查不到给 null）
+ * @param {(name:string)=>string} [canonicalOf] 写法归一（默认原样返回；传 `resolveOpName` 可认繁中名）
  * @returns {{six:string[], five:string[], unknown:string[]}}
  */
-export function distributeOps(text, rarityOf = () => null) {
+export function distributeOps(text, rarityOf = () => null, canonicalOf = (n) => n) {
   const six = [];
   const five = [];
   const unknown = [];
   const seen = new Set();
-  for (const n of splitList(text)) {
+  for (const raw of splitList(text)) {
+    const n = canonicalOf(raw) || raw;
     if (seen.has(n)) continue;
     seen.add(n);
     const r = rarityOf(n);
     if (r === 6) six.push(n);
     else if (r === 5) five.push(n);
-    /* 查不到 → unknown；⚠️ 万一将来出现 4★ 等其它星级也按「放不进去」处理，
-       别默默塞进五星（那会让数据错得很难查）。 */
-    else unknown.push(n);
+    /* 查不到 → unknown（保留用户原来写的字，方便对照）；⚠️ 万一将来出现 4★ 等其它星级也按
+       「放不进去」处理，别默默塞进五星（那会让数据错得很难查）。 */
+    else unknown.push(raw);
   }
   return { six, five, unknown };
 }
