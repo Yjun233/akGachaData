@@ -888,6 +888,32 @@ export function customTableRows(entries, serverLabels = { sc: '国服', en: '国
   return [CUSTOM_TABLE_HEAD, ...rows];
 }
 
+/**
+ * 把**网站自定义卡池**（store 的 `siteCustomByServer`，按服 id 存 banner 列表）
+ * 摊平成带 `server` 的条目数组 —— 给「复制为表格（含网站）」与本地自设拼成同一张表用。
+ *
+ * 网站卡池本身不带 `server`（按服分文件存放），其余字段（`scName` / `type` / `startDate` /
+ * `endDate` / `rerunKind` / `upOperators`）与自设条目同构，补上 `server` 即可直接喂给
+ * `customTableRows()`。`id` 里的 `w` 前缀不影响序号：`serialOf()` 会退回名字末尾的数字。
+ *
+ * @param {Record<string, Array<object>>} byServer `{ sc: [], en: [], tc: [] }`
+ * @param {string[]} [serverOrder] 输出顺序（默认三服；表里多出来的服按出现顺序垫在后面）
+ * @returns {Array<object>}
+ */
+export function siteCustomEntries(byServer, serverOrder = ['sc', 'en', 'tc']) {
+  if (!byServer || typeof byServer !== 'object') return [];
+  const keys = [...new Set([...(Array.isArray(serverOrder) ? serverOrder : []), ...Object.keys(byServer)])];
+  const out = [];
+  for (const srv of keys) {
+    const list = byServer[srv];
+    if (!Array.isArray(list)) continue;
+    for (const b of list) {
+      if (b && typeof b === 'object') out.push({ ...b, server: srv });
+    }
+  }
+  return out;
+}
+
 /** 导出的 JSON 文本（**含 `version` 与 `exportedAt`**，导入时校验） */
 export function serialize(list) {
   const d = new Date();

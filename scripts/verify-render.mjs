@@ -3204,7 +3204,7 @@ try {
         && /:disabled="!pasteText\.trim\(\)"/.test(dlgSrc), true);
       check('自定义卡池弹窗：粘贴走 lib 的 distributeOps + mergeOps（**追加**去重，不动进店）',
         /distributeOps\(txt, \(n\) => site\.operators\[n\]\?\.rarity \?\? null,\s*\(n\) => resolveOpName\(n, site\.operators\)\)/.test(dlgSrc)
-        && /mergeOps, nextSerial, resolveOpName, serialName, stripPrefix/.test(dlgSrc)
+        && /mergeOps, nextSerial, resolveOpName, serialName,[\s\S]{0,40}stripPrefix/.test(dlgSrc)
         && /form\.star6 = mergeOps\(form\.star6, six\);[\s\S]{0,90}form\.star5 = mergeOps\(form\.star5, five\);/.test(dlgSrc)
         && (dlgSrc.match(/form\.shop = \[\]/g) || []).length === 1
         && /未识别/.test(dlgSrc), true);
@@ -3261,10 +3261,18 @@ try {
        数据口径在 lib 的 `customTableRows()`（verify-data 里逐列断言），这里只钉按钮位置与接线。 */
     check('自定义卡池弹窗：「编辑 JSON…」右边有「复制为表格」（TSV，粘进金山文档）',
       /编辑 JSON…<\/button>[\s\S]{0,260}复制为表格/.test(html), true);
+    const dlgSrc = fs.readFileSync(path.join(ROOT, 'src/components/CustomBannerDialog.vue'), 'utf8');
     check('自定义卡池弹窗：复制为表格走 lib 的 customTableRows + toTSV + copyText',
-      /copyText\(toTSV\(customTableRows\(myList\.value/.test(
-        fs.readFileSync(path.join(ROOT, 'src/components/CustomBannerDialog.vue'), 'utf8'),
-      ), true);
+      /copyText\(toTSV\(customTableRows\(myList\.value/.test(dlgSrc), true);
+    /* 「复制为表格（含网站）」2026-12-23 加：紧挨在「复制为表格」右边，
+       把本地已生效自设 + 网站自定义卡池（三服）一起导出成同一张 TSV。 */
+    check('自定义卡池弹窗：「复制为表格」右边有「复制为表格（含网站）」',
+      /复制为表格<\/button>[\s\S]{0,320}复制为表格（含网站）<\/button>/.test(html), true);
+    check('自定义卡池弹窗：含网站按钮走 lib 的 siteCustomEntries + customTableRows + toTSV + copyText',
+      /copyText\(toTSV\(customTableRows\(\[\.\.\.mine, \.\.\.web\]/.test(dlgSrc)
+      && /siteCustomEntries\(site\.siteCustomByServer/.test(dlgSrc), true);
+    check('自定义卡池弹窗：含网站按钮没数据时置灰（本地 + 网站都为空才 disabled）',
+      /:disabled="!myList\.length && !siteList\.length"[\s\S]{0,260}@click="copyTableWithSite"/.test(dlgSrc), true);
     check('自定义卡池弹窗：没开子窗时不渲染它（`showJson` 默认 false）',
       !/cbd-mask-top/.test(html), true);
 

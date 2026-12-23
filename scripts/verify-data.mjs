@@ -36,6 +36,7 @@ import {
   entryToBanner,
   formToEntry, hasAutoStart, hasSerial, hasShop, mergeOps, nextSerial, resolveOpName, serialName, serialOf,
   loadEntries, migrateV1Entry, migrateV2Entry, midTag, opNames, parseImport, serialize,
+  siteCustomEntries,
   splitList, stripPrefix, summarizeCustom, toEntry, toOpList, validate,
 } from '../src/lib/customBanners.js';
 import {
@@ -942,6 +943,54 @@ check('自定义卡池：无本地存储时 loadEntries() 返回空数组、不�
     [rows[2][0], rows[2][2], rows[2][5], rows[2][8]].join('|'), '国际服|single||返场');
   check('复制为表格：非数组也不炸（只回表头）',
     customTableRows(null).length, 1);
+}
+
+/* ---- 复制为表格（含网站）----
+   网站自定义卡池按服存在 `siteCustomByServer`、banner 本身不带 `server`；
+   `siteCustomEntries()` 摊平并补 `server`，再交给同一个 `customTableRows()` 出表。 */
+{
+  const siteWeb = {
+    sc: [{
+      id: '20270101_double_custom_w0198', scName: '自定义_常驻标准寻访198', type: 'double',
+      startDate: '2027-01-01', endDate: '2027-01-15', custom: true,
+      upOperators: [
+        { scCharName: '己', charId: 'char_f', rarity: 6, isLimited: false, isShop: false },
+        { scCharName: '庚', charId: 'char_g', rarity: 5, isLimited: false, isShop: true },
+      ],
+    }],
+    tc: [{
+      id: '20270101_single_custom_wr0001', scName: '自定义_辛池', type: 'single',
+      startDate: '2027-01-01', endDate: '2027-01-15', rerunKind: '首发', custom: true,
+      upOperators: [
+        { scCharName: '辛', charId: 'char_x', rarity: 6, isLimited: false, isShop: false },
+      ],
+    }],
+  };
+  const webEntries = siteCustomEntries(siteWeb);
+  check('复制为表格（含网站）：三服摊平并补上 server（按 sc → tc 顺序）',
+    webEntries.map((e) => `${e.server}:${e.scName}`).join('|'),
+    'sc:自定义_常驻标准寻访198|tc:自定义_辛池');
+  check('复制为表格（含网站）：空服 / 非数组 / 坏输入都不炸',
+    [siteCustomEntries({ sc: [null, 'oops'], en: 'oops' }).length, siteCustomEntries(null).length].join('|'),
+    '0|0');
+  const localEnt = {
+    server: 'sc', scName: '自定义_常驻标准寻访197', type: 'double',
+    startDate: '2026-12-17', endDate: '2026-12-31',
+    upOperators: [
+      { scCharName: '甲', charId: 'char_a', rarity: 6, isLimited: false, isShop: false },
+      { scCharName: '乙', charId: 'char_b', rarity: 6, isLimited: false, isShop: true },
+      { scCharName: '丙', charId: 'char_c', rarity: 5, isLimited: false, isShop: true },
+    ],
+  };
+  const withSite = customTableRows([localEnt, ...webEntries]);
+  check('复制为表格（含网站）：本地在前、网站追加在后，共 1 表头 + 3 行',
+    withSite.length, 4);
+  check('复制为表格（含网站）：网站 double 行同表头、同列口径（序号 / 日期 / 进店照旧）',
+    withSite[2].join('|'),
+    "国服|sc|double|常驻标准寻访|自定义_常驻标准寻访198|'0198|'2027-01-01|'2027-01-15||己|庚|庚");
+  check('复制为表格（含网站）：网站 single 行（繁中服标签 / 空序号 / 开启类型带出）',
+    withSite[3].join('|'),
+    "繁中服|tc|single|单六寻访|自定义_辛池||'2027-01-01|'2027-01-15|首发|辛||");
 }
 
 /* ---------------- 弹窗里干员名的「标 / 中」标记 ----------------

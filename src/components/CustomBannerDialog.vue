@@ -16,7 +16,7 @@ import { BANNER_CATEGORIES, TYPE_LABEL } from '../lib/constants.js';
 import {
   CUSTOM_TYPES, NAME_PREFIX, RERUN_KINDS, autoStartDate, buildName, customTableRows,
   distributeOps, endDateOf, entryToForm, formToEntry, hasAutoStart, hasSerial, hasShop,
-  mergeOps, nextSerial, resolveOpName, serialName, stripPrefix,
+  mergeOps, nextSerial, resolveOpName, serialName, siteCustomEntries, stripPrefix,
 } from '../lib/customBanners.js';
 import { copyText, toTSV } from '../lib/clipboard.js';
 import { localToday } from '../lib/date.js';
@@ -79,6 +79,9 @@ const serverLabel = computed(() => site.serverMeta.label || site.server);
    ⚠️ 跨服那几行**只能删、不能编辑** —— 表单绑定的是当前服，跨服编辑会把条目串到别的服去。
    （`removeCustom(uid)` 按 uid 全局删，三服通用。） */
 const myList = computed(() => site.allActiveEntries);
+/** 网站自定义卡池（三服摊平、补了 `server`）—— 「复制为表格（含网站）」把这一层一起导出 */
+const siteList = computed(() =>
+  siteCustomEntries(site.siteCustomByServer, site.servers.map((x) => x.id)));
 /** 网站自定义卡池（三服合计；**只读**，只用来在「已生效」上方提示一句，免得用户以为它们丢了） */
 const siteCustomCount = computed(() =>
   Object.values(site.siteCustomByServer || {}).reduce((n, list) => n + (list?.length || 0), 0));
@@ -288,6 +291,23 @@ async function copyTable() {
   const ok = await copyText(toTSV(customTableRows(myList.value, serverLabels.value)));
   copyMsg.value = ok ? `已复制 ${n} 条（可直接粘进表格）` : '复制失败：浏览器不允许写剪贴板';
 }
+
+/** 「复制为表格（含网站）」：本地已生效自设 + 三服网站自定义卡池拼成同一张 TSV。
+ *  行序与「复制为表格」一致（本地在前、网站按服务器顺序追加）；
+ *  网站卡池来自资源仓库的 `banners_custom_<srv>.json`，只读，导出时原样带出。 */
+async function copyTableWithSite() {
+  const mine = myList.value;
+  const web = siteList.value;
+  const n = mine.length + web.length;
+  if (!n) {
+    copyMsg.value = '没有已生效的自设或网站自定义卡池可复制';
+    return;
+  }
+  const ok = await copyText(toTSV(customTableRows([...mine, ...web], serverLabels.value)));
+  copyMsg.value = ok
+    ? `已复制 ${n} 条（本地 ${mine.length} + 网站 ${web.length}，可直接粘进表格）`
+    : '复制失败：浏览器不允许写剪贴板';
+}
 </script>
 
 <template>
@@ -445,9 +465,17 @@ async function copyTable() {
             : '还没有已生效的自设'"
           @click="copyTable"
         >复制为表格</button>
+        <button
+          class="btn" type="button" :disabled="!myList.length && !siteList.length"
+          :title="(myList.length + siteList.length)
+            ? '把三服已生效的自设 + 网站自定义卡池一起复制成 TSV（可直接粘进金山文档 / Excel）'
+            : '还没有已生效的自设或网站自定义卡池'"
+          @click="copyTableWithSite"
+        >复制为表格（含网站）</button>
         <span class="cbd-hint">
           「编辑 JSON…」看 / 改全部自设、整段复制走备份（<b>会另开一个窗</b>）；
-          「复制为表格」导出<b>三服已生效</b>的自设，可直接粘进金山文档
+          「复制为表格」导出<b>三服已生效</b>的自设；
+          「复制为表格（含网站）」再带上<b>网站自定义卡池</b>，可直接粘进金山文档
         </span>
       </div>
       <p v-if="copyMsg" class="cbd-hint">{{ copyMsg }}</p>
