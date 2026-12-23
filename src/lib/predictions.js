@@ -7,6 +7,7 @@
  *   `{ operator, rarity, op_type, next_up, next_shop, next_cla, migrate }`
  * ⚠️ 2026-12-21 起产物**不再有 `last_up` / `last_shop`**（那两行改按本站卡池数据现算，
  *    见下方 `PRED_FIELD_ROWS` 的 `fromBanner`），别指望从 `pred` 里读到这两个键。
+ * ⚠️ 2026-12-23 起产物**也不再有每条一个的 `at`**，预测基准日只看 `meta.asOf`。
  * ⚠️ 部分字段是**空串**（表示「没有这一项预测」），界面必须显示成 `—`，不能当成普通文案拼。
  * ⚠️ **职业**不在预测文件里 —— 要从 `operators.json` 的 `profession` 补；
  *    预测的 `rarity` 则直接用文件里的值（它是模型侧的判据，别拿干员表覆盖）。
