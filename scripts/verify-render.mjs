@@ -3610,11 +3610,15 @@ try {
       count(ph, /class="pred-op"/g), pred.store.predictionTotal);
     /* 限定干员**照常显示**（2026-12-19 用户恢复）：产物里有、列表里也有、卡片带「限定干员」徽章，
        只是三条时点为空（弹窗显示 `—`，见后面的弹窗断言）。 */
-    const limitedNames = Object.keys(items)
-      .filter((n) => pred.store.operators[n]?.isLimited || items[n].op_type === '限定干员');
+    /* items 的键 = charId（2026-12-23 起），行名靠干员表反查回 scName */
+    const opByChar = Object.fromEntries(
+      Object.values(pred.store.operators).map((o) => [o.charId, o]));
+    const limitedNames = Object.entries(items)
+      .filter(([k, v]) => opByChar[k]?.isLimited || v.op_type === '限定干员')
+      .map(([k]) => opByChar[k]?.scName || k);
     check('预测产物：限定干员已重新入库（数量与干员表一致）',
       limitedNames.length,
-      Object.values(pred.store.operators).filter((o) => o.isLimited && items[o.scName]).length);
+      Object.values(pred.store.operators).filter((o) => o.isLimited && items[o.charId]).length);
     check('预测页：限定干员出现在列表里（卡片 + 限定徽章）',
       limitedNames.length > 0
         && limitedNames.every((n) => ph.includes(`>${n}</span>`))
@@ -3743,7 +3747,8 @@ try {
     });
     check('预测页：星级筛选 = 六星',
       count(six.html, /class="pred-op"/g),
-      pred.store.predictionOpPool.filter((n) => items[n]?.rarity === 6).length);
+      pred.store.predictionOpPool.filter((n) => pred.store.operators[n]
+        && items[pred.store.operators[n].charId]?.rarity === 6).length);
     check('预测页：星级筛选项齐全（全部 / 六星 / 五星）',
       /全部<\/button>.*六星<\/button>.*五星<\/button>/s.test(six.html), true);
 
