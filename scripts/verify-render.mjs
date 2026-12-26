@@ -4205,10 +4205,12 @@ try {
       && fiveGroups.every((g) => !/class="[^"]*\btag\b[^"]*\br6\b/.test(g))
       && sixGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br6\b/g), 0) === totalSix
       && fiveGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br5\b/g), 0) === totalFive, true);
-    check('AI卡池预测页：宽屏 6★/5★ 左右两栏（6★ 栏宽以最长名单为准）、窄屏上下两栏（CSS 契约）',
-      /\.ai-ops\{\s*display:grid;grid-template-columns:var\(--ai-six-w,max-content\) minmax\(0,1fr\)/.test(cssAll)
-      && /\.ai-six\{flex-wrap:nowrap;width:max-content\}/.test(cssAll)
-      && /@media \(max-width:1200px\), \(orientation:portrait\)\{[\s\S]*?\.ai-ops\{grid-template-columns:minmax\(0,1fr\);gap:2px\}[\s\S]*?\.ai-six\{flex-wrap:wrap;width:auto\}/.test(cssAll), true);
+    check('AI卡池预测页：宽屏 6★/5★ 左右两栏（最大宽度取最长名单，窄时等比例收缩）、窄屏上下两栏（CSS 契约）',
+      /\.ai-ops\{display:flex;align-items:flex-start;gap:4px 10px;min-width:0\}/.test(cssAll)
+      && /\.ai-six\{flex:0 1 var\(--ai-six-w,max-content\)\}/.test(cssAll)
+      && /\.ai-five\{flex:1 1 var\(--ai-five-w,max-content\)\}/.test(cssAll)
+      && /\.ai-col\.ai-measuring \.ai-ops\{display:block\}/.test(cssAll)
+      && /@media \(max-width:1200px\), \(orientation:portrait\)\{[\s\S]*?\.ai-ops\{flex-direction:column;gap:2px\}[\s\S]*?\.ai-six,\.ai-five\{flex:none;width:auto\}/.test(cssAll), true);
     check('AI卡池预测页：尚无官方名单的卡池只显示预测并标注「尚未公布 · 纯预测」',
       count(ah, /class="ai-unpub"/g) === unmatchedRows.length
       && /<span class="ai-unpub">尚未公布 · 纯预测<\/span>/.test(ah), true);
