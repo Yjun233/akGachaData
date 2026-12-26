@@ -4079,6 +4079,38 @@ try {
     const aiPoolCount = count(ah, /<article[^>]*class="[^"]*\bai-pool\b[^"]*"/g);
     check('AI卡池预测页：每个预测卡池渲染一张卡片', aiPoolCount, aiRows.length);
 
+    /* 中间内容区左右双栏：左常驻标准寻访（double）、右常驻中坚寻访（classic）；
+       窄屏默认只显示常驻标准寻访，切换按钮在**顶栏**（AppTopbar）里（纯 CSS 控制显隐） */
+    const aiCols = [...ah.matchAll(/<section[^>]*class="([^"]*\bai-col\b[^"]*)"[^>]*>([\s\S]*?)<\/section>/g)];
+    check('AI卡池预测页：中间分左右双栏（左常驻标准寻访 / 右常驻中坚寻访）',
+      aiCols.length === 2
+      && aiCols[0][2].includes('常驻标准寻访') && aiCols[1][2].includes('常驻中坚寻访')
+      && count(aiCols[0][2], /<article/g) === aiRows.filter((r) => r.type === 'double').length
+      && count(aiCols[1][2], /<article/g) === aiRows.filter((r) => r.type === 'classic').length, true);
+    const topbarHtml = ah.slice(0, ah.indexOf('</header>') + 9);
+    const mainHtml = ah.slice(ah.indexOf('<main'));
+    const activeStd = aiCols.find((m) => /\bis-active\b/.test(m[1]));
+    check('AI卡池预测页：窄屏默认只显示常驻标准寻访，顶栏带「标准寻访 / 中坚寻访」切换按钮',
+      !!activeStd && activeStd[2].includes('常驻标准寻访') && !activeStd[2].includes('常驻中坚寻访')
+      && /class="seg ai-type-toggle"/.test(topbarHtml)
+      && !/ai-type-toggle/.test(mainHtml)
+      && />标准寻访<\/button>/.test(topbarHtml) && />中坚寻访<\/button>/.test(topbarHtml), true);
+    check('AI卡池预测页：宽屏双栏 / 窄屏单栏 + 顶栏切换按钮（CSS 契约）',
+      /\.ai-cols\{[^}]*grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/.test(cssAll)
+      && /\.ai-type-toggle\{display:none\}/.test(cssAll)
+      && /@media \(max-width:1200px\), \(orientation:portrait\)\{\s*\.ai-type-toggle\{display:flex\}\s*\.ai-cols\{grid-template-columns:minmax\(0,1fr\)\}\s*\.ai-col:not\(\.is-active\)\{display:none\}\s*\}/.test(cssAll), true);
+    /* 顶栏切到「中坚寻访」→ 窄屏显示右栏（常驻中坚寻访） */
+    const aiMid = await renderRoute('/ai-predictions', async (s) => {
+      await s.loadAiPredictions('sc');
+      s.setAiColumn('classic');
+    });
+    const midCols = [...aiMid.html.matchAll(/<section[^>]*class="([^"]*\bai-col\b[^"]*)"[^>]*>([\s\S]*?)<\/section>/g)];
+    const activeMid = midCols.find((m) => /\bis-active\b/.test(m[1]));
+    const midTopbar = aiMid.html.slice(0, aiMid.html.indexOf('</header>') + 9);
+    check('AI卡池预测页：顶栏切到「中坚寻访」后窄屏只显示常驻中坚寻访栏',
+      !!activeMid && activeMid[2].includes('常驻中坚寻访') && !activeMid[2].includes('常驻标准寻访')
+      && /class="on"/.test(midTopbar), true);
+
     /* 官方匹配：按卡池 id */
     const officialIds = new Set(aiStore.publishedBanners.map((b) => b.id));
     const matchedRows = aiRows.filter((r) => r.official);
