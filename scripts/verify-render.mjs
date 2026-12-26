@@ -3962,6 +3962,8 @@ try {
         && /<span class="kw-mid">中坚池<\/span>/.test(kwHtml)
         && /<span class="kw-shop">进店<\/span>/.test(kwHtml), true);
     const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8');
+    check('卡池信息面板：类型胶囊靠左（清掉 .badge 的 margin-left:auto，不让两个 auto 把它挤中间）',
+      /\.xup-col h4 \.badge\{margin-left:0\}/.test(cssSrc), true);
     check('预测弹窗：宽屏预测弹窗保持居中，卡池面板绝对定位贴右（不被挤得靠左）',
       /\.pred-duo\{[^}]*position:relative[^}]*display:flex[^}]*justify-content:center/.test(cssSrc)
         && /\.binfo-box\{\s*position:absolute;top:0;left:calc\(50% \+ 310px \+ 12px\)/.test(cssSrc), true);

@@ -1418,6 +1418,10 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   margin:0 0 6px;padding-bottom:5px;border-bottom:1px solid var(--border);
   font-size:12.5px;color:var(--blue-700);display:flex;align-items:baseline;gap:6px;
 }
+/* ⚠️ `.badge` 全局带 margin-left:auto（表格里用来贴右端）；卡池信息面板的 h4 里还有
+   `.xup-date` 也是 margin-left:auto —— 两个 auto 平分空间会把类型胶囊挤到中间。
+   2026-12-26 用户反馈：胶囊应当靠左，所以这里把它的 auto 清掉。 */
+.xup-col h4 .badge{margin-left:0}
 .xup-date{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--muted)}
 .xup-sub{margin:6px 0 2px;font-size:11.5px;font-weight:700;color:var(--muted)}
 .xup-ops{display:flex;flex-wrap:wrap;gap:2px 0}
