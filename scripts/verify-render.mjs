@@ -3709,8 +3709,10 @@ try {
           const title = r.release ? ` title="实装 ${r.release}"` : '';
           return ph.includes(`<span class="pred-rel"${title}>${m}</span>`);
         }), true);
-    check('预测页：实装年月靠卡片右上角（.pred-rel 靠上对齐、不换行）',
-      /\.pred-rel\{[^}]*align-self:flex-start[^}]*white-space:nowrap/.test(cssAll), true);
+    check('预测页：实装年月在名字那一行靠右（不挤占副标题，类型胶囊不换行）',
+      /\.pred-op-top\{[^}]*display:flex/.test(cssAll)
+        && /\.pred-rel\{[^}]*flex:0 0 auto[^}]*white-space:nowrap/.test(cssAll)
+        && /class="pred-op-top"[\s\S]*class="pred-op-name"[\s\S]*class="pred-rel"/.test(ph), true);
     check('预测页：标题旁写明预测基准日（meta.asOf）',
       ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
     check('预测页：弹窗默认不渲染（点开才出现）', count(ph, /class="cbd-mask"/g), 0);

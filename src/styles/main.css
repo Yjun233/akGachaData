@@ -1500,7 +1500,11 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   background:var(--blue-100);color:#1b4f9c;font-size:15px;font-weight:700;line-height:1;
 }
 .pred-op-main{flex:1 1 auto;display:flex;flex-direction:column;gap:1px;min-width:0}
+/* 名字 + 实装年月同一行：年月属于这一行，不再作为卡片第三个 flex 子项去挤占副标题宽度
+   （2026-12-26 用户反馈：类型胶囊被挤到第三行了） */
+.pred-op-top{display:flex;align-items:baseline;min-width:0}
 .pred-op-name{
+  flex:1 1 auto;min-width:0;
   font-size:13.5px;font-weight:700;color:var(--blue-900);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -1514,12 +1518,13 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 .pred-op-stars{flex:0 0 auto;white-space:nowrap}
 /* 卡片右上角的实装年月（2026-12-26 用户加）：本服实装日取前 7 位 YYYY-MM；
-   没有实装日时卡片里仍是这个空 span（留空）。align-self 靠上对齐名字那一行。 */
+   没有实装日时卡片里仍是这个空 span（留空，且不占间距/宽度）。 */
 .pred-rel{
-  flex:0 0 auto;align-self:flex-start;
+  flex:0 0 auto;margin-left:6px;
   font-size:10.5px;line-height:1.4;color:var(--muted);
   font-variant-numeric:tabular-nums;white-space:nowrap;
 }
+.pred-rel:empty{margin-left:0;width:0}
 /* 卡片里的类型徽章只是「标准 / 中坚 / 限定」的小色块，比表格里的徽章再小一号 */
 .pred-op-type{flex:0 0 auto;margin-left:0;font-size:10.5px;line-height:1.6;padding:0 5px;white-space:nowrap}
 

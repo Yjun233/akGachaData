@@ -104,14 +104,17 @@ watch(() => site.server, (id) => {
         <AvatarImg v-if="isImage" :op="r.op || { scName: r.name }" shape="square" img-class="pred-av" />
         <span v-else class="pred-init" aria-hidden="true">{{ nameInitial(r.name) }}</span>
         <span class="pred-op-main">
-          <span class="pred-op-name" :title="opAlias(r.op || site.operators[r.name]) || undefined">{{ r.name }}</span>
+          <span class="pred-op-top">
+            <span class="pred-op-name" :title="opAlias(r.op || site.operators[r.name]) || undefined">{{ r.name }}</span>
+            <!-- 卡片右上角的实装年月（本服实装日，2026-12-26 用户加）；没有实装日就空着。
+                 放在名字那一行的 flex 里（不是整张卡的第三个 flex 子项），避免挤占副标题行宽导致类型胶囊换行 -->
+            <span class="pred-rel" :title="r.release ? `实装 ${r.release}` : undefined">{{ releaseYearMonth(r.release) }}</span>
+          </span>
           <span class="pred-op-meta">
             <span class="pred-op-stars">★{{ r.rarity }} · {{ r.profession || '—' }}</span>
             <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ predTypeLabel(r.pred.op_type) }}</span>
           </span>
         </span>
-        <!-- 卡片右上角的实装年月（本服实装日，2026-12-26 用户加）；没有实装日就空着 -->
-        <span class="pred-rel" :title="r.release ? `实装 ${r.release}` : undefined">{{ releaseYearMonth(r.release) }}</span>
       </button>
     </div>
 
