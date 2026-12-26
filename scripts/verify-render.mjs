@@ -4058,7 +4058,8 @@ try {
 
   /* ---------------- AI卡池预测（/ai-predictions，2026-12-26） ----------------
      数据 = `predictions_banners_<srv>.json`（模型推算），同样按需加载；
-     有官方名单的卡池按**卡池 id** 匹配 `site.publishedBanners`（含中坚合并），
+     有名单的卡池：官方按**卡池 id** 匹配、自定义卡池（网站自定义 + 本地自设）按去掉「自定义_」前缀的名字匹配
+     `site.allBanners`（官方含中坚 + 自定义），
      上栏预测、下栏官方名单，预测中命中官方名单的干员加下划线。
      ⚠️ 数据条数随同步变化，期望值一律从 `store.aiPredictions` / `store.aiPredictionRows` 现算。 */
   {
@@ -4126,7 +4127,7 @@ try {
       && midGaps.some((g) => g.fillers.some((f) => f.type === 'clafes'))
       && midGaps.some((g) => g.fillers.some((f) => f.type === 'clanew')), true);
     /* 纯函数夹具：不衔接 → 插空缺；首尾相接 → 不插；只收该栏相关的官方卡池 */
-    const { aiPredictionColumns } = await vite.ssrLoadModule('/src/lib/aiPredictions.js');
+    const { aiPredictionColumns, aiPredictionRows } = await vite.ssrLoadModule('/src/lib/aiPredictions.js');
     const fxGap = aiPredictionColumns({
       '20260101_classic_0001': { scName: '中坚1', type: 'classic', startDate: '2026-01-01', endDate: '2026-01-15', upOperators: [] },
       '20260129_classic_0002': { scName: '中坚2', type: 'classic', startDate: '2026-01-29', endDate: '2026-02-12', upOperators: [] },
@@ -4148,14 +4149,42 @@ try {
       fxAdj.find((c) => c.type === 'classic').items.length === 2
       && fxAdj.find((c) => c.type === 'classic').items.every((it) => !it.gap), true);
 
-    /* 官方匹配：按卡池 id */
+    /* 名单匹配：官方按卡池 id；自定义卡池（网站自定义 + 本地自设）id 是合成的，
+       按去掉「自定义_」前缀的名字匹配预测名（如 自定义_常驻标准寻访201 ↔ 常驻标准寻访201） */
     const officialIds = new Set(aiStore.publishedBanners.map((b) => b.id));
+    const customNames = new Set(aiStore.allBanners
+      .filter((b) => b.custom && b.scName)
+      .map((b) => b.scName.replace(/^(?:自定义_)+/, '').trim()));
     const matchedRows = aiRows.filter((r) => r.official);
     const unmatchedRows = aiRows.filter((r) => !r.official);
-    check('AI卡池预测页：有官方名单的卡池 = 预测 id 命中官方卡池 id',
+    check('AI卡池预测页：有名单的卡池 = 预测 id 命中官方卡池 id，或自定义卡池名命中预测名',
       matchedRows.length > 0
-      && matchedRows.every((r) => officialIds.has(r.id))
-      && unmatchedRows.every((r) => !officialIds.has(r.id)), true);
+      && matchedRows.every((r) => officialIds.has(r.id) || customNames.has(r.name))
+      && unmatchedRows.every((r) => !officialIds.has(r.id) && !customNames.has(r.name)), true);
+    /* 自定义卡池计入已知名单：网站自定义（banners_custom_*.json）+ 本地自设 */
+    const customMatched = matchedRows.filter((r) => r.officialBanner?.custom);
+    check('AI卡池预测页：自定义卡池的官方名单也计入（如国服常驻标准寻访201），并标注「自定义」',
+      customMatched.length > 0
+      && customMatched.every((r) => r.official && r.official.length > 0)
+      && customMatched.some((r) => r.id === '20261231_double_0201' && r.hit > 0)
+      /* SSR 的 `<template v-if>` 会输出片段锚点注释，所以注释可选 */
+      && count(ah, /官方名单(?:<!--\[-->)?（自定义）/g) === customMatched.length, true);
+    /* 夹具：预测 id 与自定义卡池合成 id 不同，按名字匹配也能对上名单并判命中 */
+    const fxCustom = aiPredictionRows({
+      '20261231_double_0201': {
+        scName: '常驻标准寻访201', type: 'double', startDate: '2026-12-31', endDate: '2027-01-14',
+        upOperators: [{ scCharName: '白铁', charId: 'char_4072_ironmn', rarity: 6 }],
+      },
+    }, [
+      {
+        id: '20261231_double_custom_w0201', scName: '自定义_常驻标准寻访201', type: 'double',
+        startDate: '2026-12-31', endDate: '2027-01-14', custom: true,
+        upOperators: [{ scCharName: '白铁', charId: 'char_4072_ironmn', rarity: 6 }],
+      },
+    ], '2027-01-05');
+    check('AI卡池预测：自定义卡池按去掉「自定义_」前缀的名字匹配（id 不同也能对上名单）',
+      fxCustom[0].official?.length === 1 && fxCustom[0].officialBanner?.custom === true
+      && fxCustom[0].hit === 1 && fxCustom[0].predicted[0].hit === true, true);
     check('AI卡池预测页：有官方名单的卡池同时渲染「AI 预测」与「官方名单」上下两栏',
       count(ah, /class="ai-lane ai-lane-pred"/g) === aiRows.length
       && count(ah, /class="ai-lane ai-lane-official"/g) === matchedRows.length, true);
