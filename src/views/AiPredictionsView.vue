@@ -216,7 +216,10 @@ watch([columns, () => site.avatarMode, () => site.aiColumn], () => nextTick(meas
           </div>
           <article v-else class="ai-pool" :class="'is-' + it.status">
             <header class="ai-pool-hd">
-              <span class="ai-pool-name">{{ it.name }}</span>
+              <span
+                class="ai-pool-name" :class="{ 'is-custom': it.officialBanner?.custom }"
+                :data-tip="it.officialBanner?.custom ? '自定义卡池' : null"
+              >{{ it.name }}</span>
               <span class="badge cat" :class="catClass(it.type)">{{ typeLabel(it.type) }}</span>
               <span v-if="it.status === 'live'" class="pill-live">进行中</span>
               <span v-else-if="it.status === 'pending'" class="pill-pending">未开始</span>
@@ -247,9 +250,7 @@ watch([columns, () => site.avatarMode, () => site.aiColumn], () => nextTick(meas
             </div>
 
             <div v-if="it.official" class="ai-lane ai-lane-official">
-              <div class="ai-lane-label">
-                官方名单<template v-if="it.officialBanner?.custom">（自定义）</template>
-              </div>
+              <div class="ai-lane-label">官方名单</div>
               <div class="ai-ops">
                 <div class="ai-rar ai-six">
                   <OpTag v-for="o in sixOf(it.official)" :key="o.charId || o.scCharName" :op="o" />

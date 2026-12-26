@@ -50,7 +50,9 @@ const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
  * 每行：
  *   - `official` = 官方名单（`upOperators`）数组；没有对应官方卡池时为 `null`
  *   - `predicted` = 预测干员数组，每位多带 `hit`（是否命中官方名单；无官方名单时恒 false）
- *   - `hit / total`、`hit6 / total6`、`hit5 / total5` = 命中统计（只在有官方名单时有意义）
+ *   - `hit / total`、`hit6 / total6`、`hit5 / total5` = 命中统计：
+ *     分子 = 预测里命中的干员数，**分母 = 官方名单人数**（按星级分别取官方 6★ / 5★ 人数；
+ *     无官方名单时退回预测人数，不展示统计）
  *
  * 排序（用户定：全部展示，按开始日期倒序 —— 新的在前；**进行中不置顶**，只保留高亮样式）：
  *   所有卡池统一按 `startDate` 降序，同一天按 id 降序兜底。
@@ -92,7 +94,12 @@ export function aiPredictionRows(predictions, knownBanners, today = '') {
     const endDate = p.endDate || official?.endDate || '';
     const stat = (rarity) => {
       const list = predicted.filter((o) => o.rarity === rarity);
-      return { hit: list.filter((o) => o.hit).length, total: list.length };
+      const hit = list.filter((o) => o.hit).length;
+      /* 分母（用户定 2026-12-26）：有官方名单时取官方该星级人数；否则退回预测人数 */
+      const total = officialOps
+        ? officialOps.filter((o) => o.rarity === rarity).length
+        : list.length;
+      return { hit, total };
     };
     const s6 = stat(6);
     const s5 = stat(5);
@@ -107,7 +114,7 @@ export function aiPredictionRows(predictions, knownBanners, today = '') {
       official: officialOps,
       officialBanner: official,
       hit: predicted.filter((o) => o.hit).length,
-      total: predicted.length,
+      total: officialOps ? officialOps.length : predicted.length,
       hit6: s6.hit,
       total6: s6.total,
       hit5: s5.hit,
