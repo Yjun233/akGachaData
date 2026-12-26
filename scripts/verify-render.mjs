@@ -3967,6 +3967,9 @@ try {
     check('预测弹窗：宽屏预测弹窗保持居中，卡池面板绝对定位贴右（不被挤得靠左）',
       /\.pred-duo\{[^}]*position:relative[^}]*display:flex[^}]*justify-content:center/.test(cssSrc)
         && /\.binfo-box\{\s*position:absolute;top:0;left:calc\(50% \+ 310px \+ 12px\)/.test(cssSrc), true);
+    check('预测弹窗：卡池面板最宽 320px（宽/窄屏都收窄）',
+      /\.binfo-box\{[^}]*width:min\(320px,calc\(50vw - 346px\)\)/.test(cssSrc)
+        && /@media \(max-width:1319px\)\{\s*\.binfo-box\{[^}]*width:min\(320px,calc\(100vw - 32px\)\)/.test(cssSrc), true);
     check('预测弹窗：窄屏 <1320px 卡池面板盖在预测弹窗上（fixed），顶边避开当前按钮（--bf-top）',
       /@media \(max-width:1319px\)\{\s*\.binfo-box\{[^}]*position:fixed[^}]*top:var\(--bf-top,120px\)/.test(cssSrc), true);
     check('预测弹窗：【查看】/【收起】可切换（正在查看的那一行变「收起」，再点收回）',
