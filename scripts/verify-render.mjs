@@ -4205,12 +4205,22 @@ try {
       && fiveGroups.every((g) => !/class="[^"]*\btag\b[^"]*\br6\b/.test(g))
       && sixGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br6\b/g), 0) === totalSix
       && fiveGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br5\b/g), 0) === totalFive, true);
-    check('AI卡池预测页：宽屏 6★/5★ 左右两栏（最大宽度取最长名单，窄时等比例收缩）、窄屏上下两栏（CSS 契约）',
+    const narrowMediaAi = (/@media \(max-width:1200px\), \(orientation:portrait\)\{([\s\S]*?)\n\}/.exec(cssAll) || [])[1] || '';
+    check('AI卡池预测页：宽屏 6★/5★ 左右两栏（最大宽度取最长名单，窄时等比例收缩）（CSS 契约）',
       /\.ai-ops\{display:flex;align-items:flex-start;gap:4px 10px;min-width:0\}/.test(cssAll)
       && /\.ai-six\{flex:0 1 var\(--ai-six-w,max-content\)\}/.test(cssAll)
       && /\.ai-five\{flex:1 1 var\(--ai-five-w,max-content\)\}/.test(cssAll)
-      && /\.ai-col\.ai-measuring \.ai-ops\{display:block\}/.test(cssAll)
-      && /@media \(max-width:1200px\), \(orientation:portrait\)\{[\s\S]*?\.ai-ops\{flex-direction:column;gap:2px\}[\s\S]*?\.ai-six,\.ai-five\{flex:none;width:auto\}/.test(cssAll), true);
+      && /\.ai-col\.ai-measuring \.ai-ops\{display:block\}/.test(cssAll), true);
+    /* 星级上下栏：任意一条名单里任一星级会被挤成 ≥3 行 → **全局统一**改上下栏，
+       **不绑定**窄屏单栏断点 */
+    const viewSrcAi = fs.readFileSync(path.join(ROOT, 'src/views/AiPredictionsView.vue'), 'utf8');
+    check('AI卡池预测页：任一星级会被挤成 ≥3 行时所有卡池统一改上下栏（CSS + 逻辑，独立于窄屏断点）',
+      /\.ai-ops\.is-stacked\{flex-direction:column;gap:2px\}/.test(cssAll)
+      && /\.ai-ops\.is-stacked \.ai-six,\.ai-ops\.is-stacked \.ai-five\{flex:none;width:auto\}/.test(cssAll)
+      && !/\.ai-ops/.test(narrowMediaAi)
+      && /sixLines\s*>=\s*3\s*\|\|\s*fiveLines\s*>=\s*3/.test(viewSrcAi)
+      && /let\s+stackAll\s*=\s*false/.test(viewSrcAi)
+      && /ops\.classList\.toggle\('is-stacked',\s*stackAll\)/.test(viewSrcAi), true);
     check('AI卡池预测页：尚无官方名单的卡池只显示预测并标注「尚未公布 · 纯预测」',
       count(ah, /class="ai-unpub"/g) === unmatchedRows.length
       && /<span class="ai-unpub">尚未公布 · 纯预测<\/span>/.test(ah), true);
