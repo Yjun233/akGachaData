@@ -39,7 +39,9 @@ import {
   predictionProfessions as predProfessions,
   predictionRows as predRows,
 } from '../lib/predictions.js';
-import { aiPredictionRows as aiPredRows, loadAiPredictionFile } from '../lib/aiPredictions.js';
+import {
+  aiPredictionColumns as aiPredColumns, aiPredictionRows as aiPredRows, loadAiPredictionFile,
+} from '../lib/aiPredictions.js';
 import {
   CROSS_SERVERS, buildCrossEntries, crossBounds, crossRows, emptyCrossFilters, nextCrossSort,
 } from '../lib/crossServer.js';
@@ -271,6 +273,11 @@ export const useSiteStore = defineStore('site', {
      */
     aiPredictionRows(s) {
       return aiPredRows(s.aiPredictionsByServer[s.server], this.publishedBanners, s.today);
+    },
+
+    /** 左右双栏（常驻标准 / 常驻中坚）的渲染条目：预测行 + 断档空缺占位（见 lib/aiPredictions.js） */
+    aiPredictionColumns(s) {
+      return aiPredColumns(s.aiPredictionsByServer[s.server], this.publishedBanners, s.today);
     },
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */

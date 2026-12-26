@@ -12,6 +12,7 @@
  * 卡片顺序由 `lib/aiPredictions.js` 的 `aiPredictionRows()` 定：按开始日期倒序（新的在前），
  * 进行中不置顶（只保留绿色描边 + 「进行中」胶囊高亮）。
  * 中间内容区**左右双栏**：左栏「常驻标准寻访」（double）、右栏「常驻中坚寻访」（classic）；
+ * 相邻两期之间若有断档（如中坚甄选 / 跨年欢庆占位），插入**空缺占位卡**（`.ai-gap`）。
  * 窄屏（≤1200px 或竖屏）只显示一栏，**顶栏**（AppTopbar）出现切换按钮
  * （默认常驻标准寻访，状态在 store 的 `aiColumn`），纯 CSS 控制显隐（两栏始终渲染，SSR 与宽屏一致）。
  * 干员标签复用 `OpTag`（跟随左栏「简洁 / 图片」模式，保留「限」「店」标记）。
@@ -30,11 +31,11 @@ const matched = computed(() => rows.value.filter((r) => r.official).length);
 const totalHit = computed(() => rows.value.reduce((a, r) => a + (r.official ? r.hit : 0), 0));
 const totalPred = computed(() => rows.value.reduce((a, r) => a + (r.official ? r.total : 0), 0));
 
-/** 左右双栏：左 = 常驻标准寻访（double），右 = 常驻中坚寻访（classic） */
-const columns = computed(() => [
-  { type: 'double', rows: rows.value.filter((r) => r.type === 'double') },
-  { type: 'classic', rows: rows.value.filter((r) => r.type === 'classic') },
-]);
+/** 左右双栏：左 = 常驻标准寻访（double），右 = 常驻中坚寻访（classic）；
+    每栏 items 里已插入断档空缺占位（见 lib/aiPredictions.js 的 aiPredictionColumns） */
+const columns = computed(() => site.aiPredictionColumns);
+/** 该栏的空缺占位数（断档处，如中坚甄选 / 跨年欢庆占位） */
+const gapCount = (col) => col.items.filter((it) => it.gap).length;
 
 const typeLabel = (t) => TYPE_LABEL[t] || t || '—';
 const catClass = (t) => CAT_CLASS[site.categories[t]] || 'c-oth';
@@ -75,40 +76,64 @@ watch(() => site.server, (id) => site.loadAiPredictions(id));
       >
         <div class="ai-col-hd">
           <span class="badge cat" :class="catClass(col.type)">{{ typeLabel(col.type) }}</span>
-          <span class="ai-col-count">共 {{ col.rows.length }} 期</span>
+          <span class="ai-col-count">
+            共 {{ col.rows.length }} 期<template v-if="gapCount(col)"> · 空缺 {{ gapCount(col) }} 处</template>
+          </span>
         </div>
         <div v-if="!col.rows.length" class="empty">暂无{{ typeLabel(col.type) }}预测</div>
-        <article v-for="r in col.rows" :key="r.id" class="ai-pool" :class="'is-' + r.status">
-          <header class="ai-pool-hd">
-            <span class="ai-pool-name">{{ r.name }}</span>
-            <span class="badge cat" :class="catClass(r.type)">{{ typeLabel(r.type) }}</span>
-            <span v-if="r.status === 'live'" class="pill-live">进行中</span>
-            <span v-else-if="r.status === 'pending'" class="pill-pending">未开始</span>
-            <span v-else class="pill-ended">已结束</span>
-            <span class="ai-pool-date">{{ r.startDate }} ~ {{ r.endDate }}</span>
-            <span v-if="r.official" class="ai-hit-stat">
-              命中 6★ {{ r.hit6 }}/{{ r.total6 }}<template v-if="r.total5"> · 5★ {{ r.hit5 }}/{{ r.total5 }}</template>
-            </span>
-            <span v-else class="ai-unpub">尚未公布 · 纯预测</span>
-          </header>
-
-          <div class="ai-lane ai-lane-pred">
-            <div class="ai-lane-label">AI 预测</div>
-            <div class="ai-ops">
-              <span
-                v-for="o in r.predicted" :key="o.charId || o.scCharName" class="ai-op"
-                :class="{ 'is-hit': o.hit }"
-              ><OpTag :op="o" /></span>
+        <template v-for="it in col.items" :key="it.id">
+          <!-- 断档空缺占位（如中坚甄选 / 跨年欢庆占位，或官方已公布但 AI 未预测） -->
+          <div v-if="it.gap" class="ai-gap">
+            <div class="ai-gap-hd">
+              <span class="ai-gap-title">{{ typeLabel(col.type) }}空缺</span>
+              <span class="pill-gap">空缺</span>
+              <span class="ai-pool-date">{{ it.startDate }} ~ {{ it.endDate }}</span>
+            </div>
+            <div class="ai-gap-bd">
+              <template v-if="!it.fillers.length">此期间无{{ typeLabel(col.type) }}预测</template>
+              <template v-else>
+                <span class="ai-gap-lead">{{
+                  it.fillers.some((f) => f.type !== col.type)
+                    ? '此期间由其他寻访占位：' : '官方已公布但 AI 未预测：'
+                }}</span>
+                <span v-for="f in it.fillers" :key="f.id" class="ai-gap-filler">
+                  <span class="badge cat" :class="catClass(f.type)">{{ typeLabel(f.type) }}</span>{{ f.name }}
+                </span>
+              </template>
             </div>
           </div>
+          <article v-else class="ai-pool" :class="'is-' + it.status">
+            <header class="ai-pool-hd">
+              <span class="ai-pool-name">{{ it.name }}</span>
+              <span class="badge cat" :class="catClass(it.type)">{{ typeLabel(it.type) }}</span>
+              <span v-if="it.status === 'live'" class="pill-live">进行中</span>
+              <span v-else-if="it.status === 'pending'" class="pill-pending">未开始</span>
+              <span v-else class="pill-ended">已结束</span>
+              <span class="ai-pool-date">{{ it.startDate }} ~ {{ it.endDate }}</span>
+              <span v-if="it.official" class="ai-hit-stat">
+                命中 6★ {{ it.hit6 }}/{{ it.total6 }}<template v-if="it.total5"> · 5★ {{ it.hit5 }}/{{ it.total5 }}</template>
+              </span>
+              <span v-else class="ai-unpub">尚未公布 · 纯预测</span>
+            </header>
 
-          <div v-if="r.official" class="ai-lane ai-lane-official">
-            <div class="ai-lane-label">官方名单</div>
-            <div class="ai-ops">
-              <OpTag v-for="o in r.official" :key="o.charId || o.scCharName" :op="o" />
+            <div class="ai-lane ai-lane-pred">
+              <div class="ai-lane-label">AI 预测</div>
+              <div class="ai-ops">
+                <span
+                  v-for="o in it.predicted" :key="o.charId || o.scCharName" class="ai-op"
+                  :class="{ 'is-hit': o.hit }"
+                ><OpTag :op="o" /></span>
+              </div>
             </div>
-          </div>
-        </article>
+
+            <div v-if="it.official" class="ai-lane ai-lane-official">
+              <div class="ai-lane-label">官方名单</div>
+              <div class="ai-ops">
+                <OpTag v-for="o in it.official" :key="o.charId || o.scCharName" :op="o" />
+              </div>
+            </div>
+          </article>
+        </template>
       </section>
     </div>
   </div>

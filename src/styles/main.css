@@ -1647,6 +1647,23 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   text-decoration-color:var(--ok);
 }
 .ai-op.is-hit .avt{outline:2px solid var(--ok);outline-offset:1px;border-radius:8px}
+/* 断档空缺占位（如中坚甄选 / 跨年欢庆占位）：虚线空卡，标明起止日期与占位卡池 */
+.ai-gap{border:1px dashed var(--blue-200);border-radius:10px;background:#fbfdff}
+.ai-gap-hd{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:8px 12px;border-bottom:1px dashed var(--border);
+}
+.ai-gap-title{font-size:13px;font-weight:700;color:#6b7a8c}
+.pill-gap{
+  display:inline-block;padding:0 8px;border-radius:999px;font-size:12px;font-weight:700;
+  color:#6b7a8c;background:#eef2f7;border:1px solid #d7e0ea;
+}
+.ai-gap-bd{
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;
+  padding:8px 12px;font-size:12.5px;color:var(--muted);line-height:1.8;
+}
+.ai-gap-filler{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}
+.ai-gap-filler .badge{margin-left:0}
 /* 窄屏（与站点停靠断点对齐：横屏 ≥900px 才停靠双抽屉，这里再留出双栏空间取 1200px）：
    只显示当前选中的那一栏（默认常驻标准寻访），标题栏出现切换按钮 */
 @media (max-width:1200px), (orientation:portrait){

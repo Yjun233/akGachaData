@@ -99,6 +99,66 @@ export function aiPredictionRows(predictions, officialBanners, today = '') {
 }
 
 /**
+ * 左右双栏定义：左 = 常驻标准寻访（double）、右 = 常驻中坚寻访（classic）。
+ * `fillerTypes` = 能解释该栏断档的官方卡池类型：
+ *   · 标准栏：常驻标准 + 其他标准系（跨年欢庆·标准、联合行动、定向甄选、前路回响、单六、双五）；
+ *   · 中坚栏：常驻中坚 + 中坚甄选 + 跨年欢庆·中坚。
+ */
+const AI_COLUMNS = [
+  { type: 'double', fillerTypes: ['double', 'stdnew', 'joint', 'stdfes', 'mainfes', 'single', 'five'] },
+  { type: 'classic', fillerTypes: ['classic', 'clafes', 'clanew'] },
+];
+
+/**
+ * 某一栏的条目（行 + **断档空缺占位**），顺序与行一致（开始日期倒序）。
+ *
+ * 相邻两期之间若 `older.endDate < newer.startDate`，就在两者之间插一条
+ * `{ gap: true, id, startDate, endDate, fillers }`：
+ *   · `startDate` = 较早一期的结束日，`endDate` = 较晚一期的开始日；
+ *   · `fillers` = 与该区间有重叠、且不在本栏预测里的官方卡池（按 `fillerTypes` 过滤）——
+ *     例如中坚甄选 / 跨年欢庆·中坚，或官方已公布但 AI 没预测的常驻中坚寻访。
+ * 例：中坚 79 期 12-24 结束、下一期 80 期 01-07 开始 → 中间 12-24 ~ 01-07 是「跨年欢庆·中坚」，
+ *     页面上就显示一张空缺占位卡，而不是让两期卡片直接挨着。
+ */
+function columnItems(rows, officialBanners, fillerTypes) {
+  const predIds = new Set(rows.map((r) => r.id));
+  const items = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const cur = rows[i];
+    items.push(cur);
+    const next = rows[i + 1];
+    if (!next) continue;
+    const gapStart = next.endDate || '';
+    const gapEnd = cur.startDate || '';
+    if (!gapStart || !gapEnd || gapStart >= gapEnd) continue;
+    const fillers = (officialBanners || [])
+      .filter((b) => b && fillerTypes.includes(b.type) && !predIds.has(b.id)
+        && b.startDate && b.endDate && b.startDate < gapEnd && b.endDate > gapStart)
+      .map((b) => ({ id: b.id, name: b.scName || b.id, type: b.type, startDate: b.startDate, endDate: b.endDate }))
+      .sort((a, b) => cmpStr(a.startDate, b.startDate) || cmpStr(a.id, b.id));
+    items.push({ gap: true, id: `gap:${gapStart}:${gapEnd}`, startDate: gapStart, endDate: gapEnd, fillers });
+  }
+  return items;
+}
+
+/**
+ * 左右双栏的完整数据：`[{ type, rows, items }]`。
+ *   - `rows`  = 该栏的预测行（开始日期倒序）；
+ *   - `items` = 渲染用的条目序列（预测行 + 断档空缺占位，见 `columnItems`）。
+ *
+ * @param {object|null} predictions     `predictions_banners_<srv>.json`
+ * @param {Array}       officialBanners 官方已公布卡池（`site.publishedBanners`，含中坚 / 其他寻访）
+ * @param {string}      today           今天（`YYYY-MM-DD`）
+ */
+export function aiPredictionColumns(predictions, officialBanners, today = '') {
+  const rows = aiPredictionRows(predictions, officialBanners, today);
+  return AI_COLUMNS.map(({ type, fillerTypes }) => {
+    const colRows = rows.filter((r) => r.type === type);
+    return { type, rows: colRows, items: columnItems(colRows, officialBanners, fillerTypes) };
+  });
+}
+
+/**
  * 按需加载某服的 AI 卡池预测文件（只在进入 `/ai-predictions` 时调用）。
  *
  * - 该服没有文件（404）→ 返回 null，页面显示「暂无 AI 卡池预测」；
