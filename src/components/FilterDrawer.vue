@@ -42,7 +42,7 @@ const isStats = computed(() => route.name === 'stats');
    同一份 `site.firstUp`、同一套统计模式与口径，所以判断要覆盖两条路由 */
 const isFirstUp = computed(() => route.name === 'firstUp' || route.name === 'firstUpTable');
 const isUp = computed(() => route.name === 'upHistory');
-/* 干员 UP 预测（2026-12-18 加）：星级 / 职业 / 干员三个条件 */
+/* 干员 UP 预测（2026-12-18 加）：星级 / 职业 / 干员 + 隐藏限定干员（2026-12-26 加） */
 const isPredictions = computed(() => route.name === 'predictions');
 /* AI卡池预测：没有筛选条件，右栏只放一段阅读说明 */
 const isAiPredictions = computed(() => route.name === 'aiPredictions');
@@ -642,7 +642,7 @@ function resetUp() {
       <div class="fresult">{{ crossResult }}</div>
     </div>
 
-    <!-- 干员 UP 预测：星级 / 职业 = 真过滤；干员 = **只高亮，不收窄列表**（2026-12-20 用户定） -->
+    <!-- 干员 UP 预测：星级 / 职业 / 隐藏限定（2026-12-26）= 真过滤；干员 = **只高亮，不收窄列表**（2026-12-20 用户定） -->
     <div v-else-if="isPredictions" class="drawer-bd pane pane-predictions">
       <div class="fgroup">
         <label>星级</label>
@@ -660,6 +660,15 @@ function resetUp() {
             @click="site.setPredRarity(5)"
           >五星</button>
         </div>
+      </div>
+      <div class="fgroup">
+        <label class="chk">
+          <input
+            type="checkbox" :checked="site.predFilters.hideLimited"
+            @change="site.setPredHideLimited($event.target.checked)"
+          />
+          <span>隐藏限定干员<small>勾选后限定干员整张卡不显示（只影响列表，总数 / 高亮候选不变）</small></span>
+        </label>
       </div>
       <div class="fgroup">
         <label>职业<span class="fcount">{{ predProfLabel }}</span></label>

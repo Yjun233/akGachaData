@@ -138,7 +138,8 @@ export const useSiteStore = defineStore('site', {
     refDate: '',                       // 参考日期，仅作用于统计页
     today: localToday(),               // 页面打开时的真实当天
     filters: emptyFilters(),
-    /* 干员 UP 预测页（`/predictions`）的筛选：星级（0 = 全部）/ 职业（空 = 全部）/ 干员（精确名）。
+    /* 干员 UP 预测页（`/predictions`）的筛选：星级（0 = 全部）/ 职业（空 = 全部）/ 干员（精确名）
+       / 隐藏限定干员（布尔，2026-12-26 加）。
        ⚠️ 干员那组**只高亮、不过滤**（2026-12-20 用户改口径，见 setPredOps）。
        ⚠️ 干员名分服（`scName` 三服各一套）→ 切服务器时与统计页的高亮 / 置灰名单一样清空。 */
     predFilters: emptyPredFilters(),
@@ -1088,7 +1089,13 @@ export const useSiteStore = defineStore('site', {
       this.predFilters = { ...this.predFilters, ops: Array.isArray(list) ? [...list] : [] };
     },
 
-    /** 重置预测页筛选（三个条件一起回默认） */
+    /** 隐藏限定干员（2026-12-26 用户加）：true = 网格里限定干员整张卡不显示；
+     *  只是列表过滤，不改 `predictionTotal`（分母）、`predictionOpPool` 和职业计数口径。 */
+    setPredHideLimited(v) {
+      this.predFilters = { ...this.predFilters, hideLimited: !!v };
+    },
+
+    /** 重置预测页筛选（四个条件一起回默认） */
     resetPredFilters() {
       this.predFilters = emptyPredFilters();
     },

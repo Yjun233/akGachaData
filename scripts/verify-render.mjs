@@ -3801,6 +3801,37 @@ try {
       count(nurse.html, /class="pred-op"/g),
       pred.store.predictionOpPool.filter((n) => pred.store.operators[n]?.profession === '医疗').length);
 
+    /* 右栏「隐藏限定干员」（2026-12-26 用户加）：勾上后限定干员整张卡不显示；
+       只是列表过滤：分母仍用全量，职业选项 / 干员候选池口径不变。 */
+    const noLim = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setPredHideLimited(true);
+    });
+    check('预测页（隐藏限定）：限定卡整张不显示，其余干员仍在',
+      count(noLim.html, /class="pred-op"/g), Object.keys(items).length - limitedNames.length);
+    check('预测页（隐藏限定）：网格里没有限定徽章 / 没有任何限定干员名出现',
+      count(noLim.html, /class="c-lim badge cat pred-op-type"/g) === 0
+        && limitedNames.every((n) => !noLim.html.includes(`>${n}</span>`)), true);
+    check('预测页（隐藏限定）：分母 / 职业选项 / 干员候选池口径都不变',
+      noLim.store.predictionTotal === pred.store.predictionTotal
+        && noLim.store.predictionOpPool.length === pred.store.predictionOpPool.length
+        && limitedNames.every((n) => noLim.store.predictionOpPool.includes(n))
+        && noLim.html.includes(`命中 ${Object.keys(items).length - limitedNames.length} / ${pred.store.predictionTotal} 位`), true);
+    const fdPredSrc = fs.readFileSync(path.join(ROOT, 'src/components/FilterDrawer.vue'), 'utf8');
+    check('预测页：右栏「隐藏限定干员」勾选框在（默认关，重置筛选能一起复位）',
+      ph.includes('隐藏限定干员')
+        && /site\.predFilters\.hideLimited/.test(fdPredSrc)
+        && /setPredHideLimited\(\$event\.target\.checked\)/.test(fdPredSrc)
+        && !/type="checkbox"[^>]*checked/.test(ph), true);
+    const limReset = await renderRoute('/predictions', async (s) => {
+      await s.loadPredictions('sc');
+      s.setPredHideLimited(true);
+      s.resetPredFilters();
+    });
+    check('预测页（隐藏限定）：重置筛选后限定干员回来、勾选状态清除',
+      count(limReset.html, /class="pred-op"/g) === Object.keys(items).length
+        && limReset.store.predFilters.hideLimited === false, true);
+
     /* 干员那组 2026-12-20 改口径：**只高亮、不过滤** —— 选 1 位后网格仍是全部，
        那一张卡带 `is-picked` + 跟类型走的 `pk-*`（标准黄 / 中坚蓝 / 限定紫）。 */
     const firstName = pred.store.predictionRows[0].name;
