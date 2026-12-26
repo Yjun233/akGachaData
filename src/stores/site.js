@@ -268,16 +268,17 @@ export const useSiteStore = defineStore('site', {
 
     /**
      * 当前服的 AI 卡池预测行（已排序）：每条带预测名单 / 官方名单（无则为 null）/
-     * 命中统计 / 状态（live / pending / ended）。官方名单来自 `publishedBanners`
-     * （已含中坚合并），按卡池 id 精确匹配。
+     * 命中统计 / 状态（live / pending / ended）。已知名单来自 `allBanners`
+     * （官方已公布含中坚 + 网站自定义 + 本地自定义）：官方按卡池 id 精确匹配，
+     * 自定义卡池再按去掉 `自定义_` 前缀的名字匹配（见 lib/aiPredictions.js）。
      */
     aiPredictionRows(s) {
-      return aiPredRows(s.aiPredictionsByServer[s.server], this.publishedBanners, s.today);
+      return aiPredRows(s.aiPredictionsByServer[s.server], this.allBanners, s.today);
     },
 
     /** 左右双栏（常驻标准 / 常驻中坚）的渲染条目：预测行 + 断档空缺占位（见 lib/aiPredictions.js） */
     aiPredictionColumns(s) {
-      return aiPredColumns(s.aiPredictionsByServer[s.server], this.publishedBanners, s.today);
+      return aiPredColumns(s.aiPredictionsByServer[s.server], this.allBanners, s.today);
     },
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */

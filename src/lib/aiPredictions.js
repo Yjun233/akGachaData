@@ -7,11 +7,16 @@
  *              upOperators: [{ scCharName, charId, rarity, isLimited, isShop }] } }`
  * ⚠️ 卡池 id 与官方 `banners_<srv>.json` / `banners_cla_<srv>.json` **同一套命名**
  *    （如 `20261217_double_0200`）→ 判断「这个预测有没有对应的官方名单」= 按 id 精确匹配。
+ * ⭐ 已知卡池除了官方已公布，还**计入自定义卡池**（网站自定义 `banners_custom_<srv>.json` +
+ *    本地自设，即 `site.allBanners`）：自定义卡池的 id 是合成的（`..._custom_w0201` / `..._custom_0001`），
+ *    与预测 id 不同，所以对 `custom: true` 的卡池再按**去掉 `自定义_` 前缀后的名字**匹配
+ *    （如 `自定义_常驻标准寻访201` ↔ 预测「常驻标准寻访201」）。
  * ⚠️ 这份文件是**模型推算，不是官方数据**，不并进 `banners` / 统计口径。
  * ⚠️ **不在首屏加载**（同 `predictions_<srv>.json`）：进入 `/ai-predictions` 时才单独取，
  *    失败只影响该页（空态 + 重试），不拖住卡池等页面。
  */
 import { dataUrl } from './resource.js';
+import { stripPrefix } from './customBanners.js';
 
 /** 卡池状态：进行中 / 未开始 / 已结束（判据与卡池列表一致：结束日当天算已结束） */
 export const AI_STATUS_LABEL = { live: '进行中', pending: '未开始', ended: '已结束' };
@@ -51,17 +56,33 @@ const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
  *   所有卡池统一按 `startDate` 降序，同一天按 id 降序兜底。
  *
  * @param {object|null} predictions  `predictions_banners_<srv>.json` 的内容（null = 该服暂无）
- * @param {Array}       officialBanners 官方已公布卡池（`site.publishedBanners`，含中坚）
- * @param {string}      today         今天（`YYYY-MM-DD`）
+ * @param {Array}       knownBanners 已知卡池：官方已公布 + 网站自定义 + 本地自定义（`site.allBanners`）
+ * @param {string}      today        今天（`YYYY-MM-DD`）
  */
-export function aiPredictionRows(predictions, officialBanners, today = '') {
-  const officialById = new Map();
-  for (const b of officialBanners || []) if (b?.id) officialById.set(b.id, b);
+export function aiPredictionRows(predictions, knownBanners, today = '') {
+  const knownById = new Map();
+  /** 自定义卡池按「去掉 自定义_ 前缀的名字」索引（同一名字可能有多条，优先开始日一致的那条） */
+  const customByName = new Map();
+  for (const b of knownBanners || []) {
+    if (!b) continue;
+    if (b.id) knownById.set(b.id, b);
+    if (b.custom && b.scName) {
+      const key = stripPrefix(b.scName);
+      if (!key) continue;
+      if (!customByName.has(key)) customByName.set(key, []);
+      customByName.get(key).push(b);
+    }
+  }
 
   const rows = [];
   for (const [id, p] of Object.entries(predictions || {})) {
     if (!p || typeof p !== 'object') continue;
-    const official = officialById.get(id) || null;
+    /* 官方按 id 精确匹配；自定义卡池 id 是合成的，退回按名字匹配 */
+    const byName = p.scName ? (customByName.get(stripPrefix(p.scName)) || []) : [];
+    const official = knownById.get(id)
+      || byName.find((b) => b.startDate === p.startDate)
+      || byName[0]
+      || null;
     const officialOps = official ? (official.upOperators || []) : null;
     const predicted = (p.upOperators || []).map((o) => ({
       ...o,
@@ -120,8 +141,10 @@ const AI_COLUMNS = [
  * 例：中坚 79 期 12-24 结束、下一期 80 期 01-07 开始 → 中间 12-24 ~ 01-07 是「跨年欢庆·中坚」，
  *     页面上就显示一张空缺占位卡，而不是让两期卡片直接挨着。
  */
-function columnItems(rows, officialBanners, fillerTypes) {
+function columnItems(rows, knownBanners, fillerTypes) {
   const predIds = new Set(rows.map((r) => r.id));
+  /* 已被预测行匹配到的卡池（含自定义卡池的合成 id）不再当成断档占位 */
+  const usedIds = new Set(rows.map((r) => r.officialBanner?.id).filter(Boolean));
   const items = [];
   for (let i = 0; i < rows.length; i += 1) {
     const cur = rows[i];
@@ -131,8 +154,8 @@ function columnItems(rows, officialBanners, fillerTypes) {
     const gapStart = next.endDate || '';
     const gapEnd = cur.startDate || '';
     if (!gapStart || !gapEnd || gapStart >= gapEnd) continue;
-    const fillers = (officialBanners || [])
-      .filter((b) => b && fillerTypes.includes(b.type) && !predIds.has(b.id)
+    const fillers = (knownBanners || [])
+      .filter((b) => b && fillerTypes.includes(b.type) && !predIds.has(b.id) && !usedIds.has(b.id)
         && b.startDate && b.endDate && b.startDate < gapEnd && b.endDate > gapStart)
       .map((b) => ({ id: b.id, name: b.scName || b.id, type: b.type, startDate: b.startDate, endDate: b.endDate }))
       .sort((a, b) => cmpStr(a.startDate, b.startDate) || cmpStr(a.id, b.id));
@@ -146,15 +169,15 @@ function columnItems(rows, officialBanners, fillerTypes) {
  *   - `rows`  = 该栏的预测行（开始日期倒序）；
  *   - `items` = 渲染用的条目序列（预测行 + 断档空缺占位，见 `columnItems`）。
  *
- * @param {object|null} predictions     `predictions_banners_<srv>.json`
- * @param {Array}       officialBanners 官方已公布卡池（`site.publishedBanners`，含中坚 / 其他寻访）
- * @param {string}      today           今天（`YYYY-MM-DD`）
+ * @param {object|null} predictions  `predictions_banners_<srv>.json`
+ * @param {Array}       knownBanners 已知卡池：官方已公布 + 网站自定义 + 本地自定义（`site.allBanners`）
+ * @param {string}      today        今天（`YYYY-MM-DD`）
  */
-export function aiPredictionColumns(predictions, officialBanners, today = '') {
-  const rows = aiPredictionRows(predictions, officialBanners, today);
+export function aiPredictionColumns(predictions, knownBanners, today = '') {
+  const rows = aiPredictionRows(predictions, knownBanners, today);
   return AI_COLUMNS.map(({ type, fillerTypes }) => {
     const colRows = rows.filter((r) => r.type === type);
-    return { type, rows: colRows, items: columnItems(colRows, officialBanners, fillerTypes) };
+    return { type, rows: colRows, items: columnItems(colRows, knownBanners, fillerTypes) };
   });
 }
 
