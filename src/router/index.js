@@ -9,6 +9,7 @@ import BannerListView from '../views/BannerListView.vue';
  *   /first-up/table  首次UP间隔 · 表格版（同一份数据的表格呈现，左栏二级菜单）
  *   /up-history      UP 历史一览（横向时间轴）
  *   /predictions     干员 UP 预测（全部干员卡片列表 + 点击弹预测）
+ *   /ai-predictions  AI卡池预测（模型推算的卡池名单；有官方名单的卡池上预测下官方）
  *   /cross-server    跨服卡池对比 · **表格版**（三服并列，不受服务器选择控制）
  *   /cross-server/chart  跨服卡池对比 · **图表版**（同一份数据的时差折线）
  * ⚠️ 除「干员UP预测」的**卡片列表**外，不设干员列表页与详情页 ——
@@ -29,6 +30,7 @@ export default createRouter({
     { path: '/first-up/table', name: 'firstUpTable', component: () => import('../views/FirstUpTableView.vue') },
     { path: '/up-history', name: 'upHistory', component: () => import('../views/UpHistoryView.vue') },
     { path: '/predictions', name: 'predictions', component: () => import('../views/PredictionsView.vue') },
+    { path: '/ai-predictions', name: 'aiPredictions', component: () => import('../views/AiPredictionsView.vue') },
     { path: '/cross-server', name: 'crossServer', component: () => import('../views/CrossServerView.vue') },
     {
       path: '/cross-server/chart',

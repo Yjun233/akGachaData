@@ -20,6 +20,7 @@ const TITLES = {
   firstUpTable: '首次UP间隔 · 表格版',
   upHistory: 'UP 历史一览',
   predictions: '干员UP预测',
+  aiPredictions: 'AI卡池预测',
   crossServer: '跨服卡池对比',
 };
 

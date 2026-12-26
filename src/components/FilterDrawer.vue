@@ -44,6 +44,8 @@ const isFirstUp = computed(() => route.name === 'firstUp' || route.name === 'fir
 const isUp = computed(() => route.name === 'upHistory');
 /* 干员 UP 预测（2026-12-18 加）：星级 / 职业 / 干员三个条件 */
 const isPredictions = computed(() => route.name === 'predictions');
+/* AI卡池预测：没有筛选条件，右栏只放一段阅读说明 */
+const isAiPredictions = computed(() => route.name === 'aiPredictions');
 /* 跨服卡池对比（2026-11-04）：三服并列，右栏只管类型 / 国服日期范围 / UP 干员。
    ⚠️ 2026-11-15 起拆成两条路由（表格 `crossServer` / 图表 `crossServerChart`），
       两页共用同一套 `crossFilters`，所以判断要覆盖两条。 */
@@ -68,6 +70,7 @@ const filterTitle = computed(() => {
   if (isFirstUp.value) return `${firstLabel.value}日期范围`;
   if (isUp.value) return '时间范围与筛选';
   if (isPredictions.value) return '筛选';
+  if (isAiPredictions.value) return '说明';
   return '数据筛选';
 });
 
@@ -691,6 +694,24 @@ function resetUp() {
       </div>
       <button class="btn" type="button" @click="site.resetPredFilters()">重置筛选</button>
       <div class="fresult">{{ predResult }}</div>
+    </div>
+
+    <!-- AI卡池预测：无筛选，只说明口径与读法 -->
+    <div v-else-if="isAiPredictions" class="drawer-bd pane pane-ai">
+      <div class="fgroup">
+        <label>关于 AI卡池预测</label>
+        <p class="fhint">
+          AI 卡池预测由模型推算常驻标准寻访 / 常驻中坚寻访的名单，<b>不是官方数据</b>，仅供参考。
+        </p>
+      </div>
+      <div class="fgroup">
+        <label>怎么看</label>
+        <p class="fhint">
+          · 已有官方名单的卡池：上栏为 AI 预测、下栏为官方名单；预测里命中官方名单的干员会加下划线。<br />
+          · 尚未公布名单的卡池：只显示预测，并标注「尚未公布 · 纯预测」。<br />
+          · 顺序：进行中置顶，其次未开始（按开始日升序），最后已结束（按开始日倒序）。
+        </p>
+      </div>
     </div>
 
     <!-- UP 历史一览 -->

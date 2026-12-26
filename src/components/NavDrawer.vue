@@ -119,6 +119,9 @@ const showCustom = ref(false);
       <button class="navitem" type="button" :class="{ active: route.name === 'predictions' }" @click="go('predictions')">
         <span class="ic" />干员UP预测
       </button>
+      <button class="navitem" type="button" :class="{ active: route.name === 'aiPredictions' }" @click="go('aiPredictions')">
+        <span class="ic" />AI卡池预测
+      </button>
     </nav>
 
     <!-- 底部区：干员展示模式 + 服务器（都贴左栏底部，顺序：展示模式在上、服务器在下） -->

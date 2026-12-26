@@ -39,6 +39,7 @@ import {
   predictionProfessions as predProfessions,
   predictionRows as predRows,
 } from '../lib/predictions.js';
+import { aiPredictionRows as aiPredRows, loadAiPredictionFile } from '../lib/aiPredictions.js';
 import {
   CROSS_SERVERS, buildCrossEntries, crossBounds, crossRows, emptyCrossFilters, nextCrossSort,
 } from '../lib/crossServer.js';
@@ -105,6 +106,12 @@ export const useSiteStore = defineStore('site', {
     /** 每服的预测**正在加载** / **加载失败原因**（都按服记，切服不会串） */
     predictLoading: {},
     predictError: {},
+    /* 每服的 AI 卡池预测：`{ sc|en|tc: { <卡池 id>: { scName, type, startDate, endDate, upOperators } } }`
+       —— 来自 `predictions_banners_<srv>.json`（AI 卡池预测板块，**不在首屏加载**，
+       进入 `/ai-predictions` 时由 `loadAiPredictions()` 单独取；404 → null） */
+    aiPredictionsByServer: {},
+    aiPredictLoading: {},
+    aiPredictError: {},
     /* type → 大类：来自 constants.js（不再由 JSON 数据文件提供） */
     categories: BANNER_CATEGORIES,
     bannersByServer: {},
@@ -237,6 +244,31 @@ export const useSiteStore = defineStore('site', {
 
     /** 右栏「干员」选择框的候选池 = 当前服预测里的全部干员名（限定 / 未实装都在） */
     predictionOpPool: (s) => predNames(s.predictionsByServer[s.server], s.operators),
+
+    /* ---------------- AI 卡池预测（/ai-predictions） ----------------
+       数据是资源仓库的 `predictions_banners_<srv>.json`（模型推算，不是官方数据），
+       同样按需加载、不参与首屏与统计口径。 */
+
+    /** 当前服的 AI 卡池预测原始对象（`{ <id>: {...} }`）；该服没有文件时为 null */
+    aiPredictions: (s) => s.aiPredictionsByServer[s.server] ?? null,
+
+    /** 当前服 AI 卡池预测是否正在加载 */
+    aiPredictionLoading: (s) => !!s.aiPredictLoading[s.server],
+
+    /** 当前服的 AI 卡池预测**是否已经请求过**（区分「还没开始取」与「取回来是 404 / 空」） */
+    aiPredictionLoaded: (s) => Object.prototype.hasOwnProperty.call(s.aiPredictionsByServer, s.server),
+
+    /** 当前服 AI 卡池预测加载失败的原因（空串 = 没有失败） */
+    aiPredictionError: (s) => s.aiPredictError[s.server] || '',
+
+    /**
+     * 当前服的 AI 卡池预测行（已排序）：每条带预测名单 / 官方名单（无则为 null）/
+     * 命中统计 / 状态（live / pending / ended）。官方名单来自 `publishedBanners`
+     * （已含中坚合并），按卡池 id 精确匹配。
+     */
+    aiPredictionRows(s) {
+      return aiPredRows(s.aiPredictionsByServer[s.server], this.publishedBanners, s.today);
+    },
 
     /** 当前服务器的**已公布**卡池（数组，带 id）—— 主表 + 中坚，**不含**自定义 */
     publishedBanners(s) {
@@ -1070,6 +1102,27 @@ export const useSiteStore = defineStore('site', {
         this.predictError = { ...this.predictError, [srv]: err?.message || String(err) };
       } finally {
         this.predictLoading = { ...this.predictLoading, [srv]: false };
+      }
+    },
+
+    /**
+     * **按需**加载某服的 AI 卡池预测（只在进入 `/ai-predictions` 时调用）。
+     * 口径同 `loadPredictions`：不放进首屏 `load()`；已加载过的服（含 404 的 null）直接复用，
+     * `force = true` 用于失败后重试。
+     */
+    async loadAiPredictions(id = this.server, { force = false } = {}) {
+      const srv = id;
+      const loaded = Object.prototype.hasOwnProperty.call(this.aiPredictionsByServer, srv);
+      if (this.aiPredictLoading[srv] || (!force && loaded)) return;
+      this.aiPredictLoading = { ...this.aiPredictLoading, [srv]: true };
+      this.aiPredictError = { ...this.aiPredictError, [srv]: '' };
+      try {
+        const data = await loadAiPredictionFile(srv);
+        this.aiPredictionsByServer = { ...this.aiPredictionsByServer, [srv]: data };
+      } catch (err) {
+        this.aiPredictError = { ...this.aiPredictError, [srv]: err?.message || String(err) };
+      } finally {
+        this.aiPredictLoading = { ...this.aiPredictLoading, [srv]: false };
       }
     },
 
