@@ -1,6 +1,6 @@
 /**
- * Vue 渲染核对：用 Vite 的 SSR 加载 + Vue 服务端渲染把**七个页面**（卡池列表 / 跨服卡池对比 /
- * 出率提升记录 / 首次UP间隔·图表版 / 首次UP间隔·表格版 / UP 历史一览 / 干员UP预测）真正渲染出来，
+ * Vue 渲染核对：用 Vite 的 SSR 加载 + Vue 服务端渲染把**八个页面**（卡池列表 / 跨服卡池对比 /
+ * 出率提升记录 / 首次UP间隔·图表版 / 首次UP间隔·表格版 / UP 历史一览 / 干员UP预测 / AI卡池预测）真正渲染出来，
  * 再检查结构 / 数据是否与原型一致。
  *
  * 为什么不用无头浏览器：本机 Chrome / Edge 的无头模式起不来（见 akGachaDocs/site/开发文档.md 的
@@ -147,6 +147,7 @@ try {
         { path: '/first-up/table', name: 'firstUpTable', component: (await vite.ssrLoadModule('/src/views/FirstUpTableView.vue')).default },
         { path: '/up-history', name: 'upHistory', component: (await vite.ssrLoadModule('/src/views/UpHistoryView.vue')).default },
         { path: '/predictions', name: 'predictions', component: (await vite.ssrLoadModule('/src/views/PredictionsView.vue')).default },
+        { path: '/ai-predictions', name: 'aiPredictions', component: (await vite.ssrLoadModule('/src/views/AiPredictionsView.vue')).default },
         { path: '/cross-server', name: 'crossServer', component: (await vite.ssrLoadModule('/src/views/CrossServerView.vue')).default },
         /* 跨服对比的图表版（2026-11-15 起是**另一条并列路由**，与 src/router/index.js 保持一致） */
         { path: '/cross-server/chart', name: 'crossServerChart', component: (await vite.ssrLoadModule('/src/views/CrossServerChartView.vue')).default },
@@ -1272,11 +1273,11 @@ try {
     count(sinceFup.html, /class="tk"[^>]*>0</g), 0);
   check('首次UP间隔页：顶栏标题已切换', /首次UP间隔/.test(ph) && !/出率提升记录<\/span>/.test(ph.slice(0, ph.indexOf('<main'))), true);
 
-  /* 左栏导航共五个**顶级**项；其中两个带**二级菜单**（2026-11-15 起）：
+  /* 左栏导航共七个**顶级**项；其中两个带**二级菜单**（2026-11-15 起）：
      「跨服卡池对比」= 表格版（上）→ 图表版（下）；「首次UP间隔」= 图表版（上）→ 表格版（下）。 */
-  const NAV_TOP = ['卡池列表', '跨服卡池对比', '出率提升记录', '首次UP间隔', 'UP 历史一览'];
+  const NAV_TOP = ['卡池列表', '跨服卡池对比', '出率提升记录', '首次UP间隔', 'UP 历史一览', '干员UP预测', 'AI卡池预测'];
   const NAV_SUB = ['图表版', '表格版'];
-  check('左栏导航：五个顶级项',
+  check('左栏导航：七个顶级项',
     NAV_TOP.every((t) => ph.includes(t)), true);
   check('左栏导航：两组二级菜单（跨服对比 / 首次UP间隔），各两个子项',
     NAV_SUB.every((t) => ph.includes(t))
@@ -1909,7 +1910,7 @@ try {
   check('左栏底部：友情链接一行（罗德岛蜜饼工坊 · 饼学数据中心 → arkcake.vip）',
     /<div class="drawer-friend">\s*友情链接：<a href="https:\/\/arkcake\.vip" target="_blank" rel="noreferrer">罗德岛蜜饼工坊 · 饼学数据中心<\/a>\s*<\/div>/.test(uh), true);
 
-  check('UP 历史页：左栏导航五个顶级项 + 首次UP间隔的二级菜单都在',
+  check('UP 历史页：左栏导航七个顶级项 + 首次UP间隔的二级菜单都在',
     NAV_TOP.every((t) => uh.includes(t)) && NAV_SUB.every((t) => uh.includes(t)), true);
   check('UP 历史页：右栏标题', /时间范围与筛选/.test(uh), true);
   check('UP 历史页：星级切换压成一行（与「纵轴排序」同构，且**不带人数**）',
@@ -4053,6 +4054,106 @@ try {
     globalThis.fetch = realFetch;
     check('预测：真正跑一次首屏加载，全程没有 predictions_*.json 请求',
       seen.filter((u) => /predictions_/.test(u)).length, 0);
+  }
+
+  /* ---------------- AI卡池预测（/ai-predictions，2026-12-26） ----------------
+     数据 = `predictions_banners_<srv>.json`（模型推算），同样按需加载；
+     有官方名单的卡池按**卡池 id** 匹配 `site.publishedBanners`（含中坚合并），
+     上栏预测、下栏官方名单，预测中命中官方名单的干员加下划线。
+     ⚠️ 数据条数随同步变化，期望值一律从 `store.aiPredictions` / `store.aiPredictionRows` 现算。 */
+  {
+    const ai = await renderRoute('/ai-predictions', async (s) => { await s.loadAiPredictions('sc'); });
+    const ah = ai.html;
+    const aiStore = ai.store;
+    const aiPayload = aiStore.aiPredictions;
+    const aiRows = aiStore.aiPredictionRows;
+
+    check('AI卡池预测页：拿到当前服的预测文件（卡池 id → 预测）',
+      !!aiPayload && Object.keys(aiPayload).length > 0
+      && aiRows.length === Object.keys(aiPayload).length, true);
+    check('AI卡池预测页：左栏导航条目「AI卡池预测」高亮',
+      clsHas(btnClass(ah, 'AI卡池预测'), 'navitem', 'active'), true);
+    check('AI卡池预测页：顶栏标题已切换',
+      />AI卡池预测<\/span>/.test(ah.slice(0, ah.indexOf('<main'))), true);
+    /* ⚠️ 动态 class 在静态 class 之前（`class="is-live ai-pool"`），按词匹配 */
+    const aiPoolCount = count(ah, /<article[^>]*class="[^"]*\bai-pool\b[^"]*"/g);
+    check('AI卡池预测页：每个预测卡池渲染一张卡片', aiPoolCount, aiRows.length);
+
+    /* 官方匹配：按卡池 id */
+    const officialIds = new Set(aiStore.publishedBanners.map((b) => b.id));
+    const matchedRows = aiRows.filter((r) => r.official);
+    const unmatchedRows = aiRows.filter((r) => !r.official);
+    check('AI卡池预测页：有官方名单的卡池 = 预测 id 命中官方卡池 id',
+      matchedRows.length > 0
+      && matchedRows.every((r) => officialIds.has(r.id))
+      && unmatchedRows.every((r) => !officialIds.has(r.id)), true);
+    check('AI卡池预测页：有官方名单的卡池同时渲染「AI 预测」与「官方名单」上下两栏',
+      count(ah, /class="ai-lane ai-lane-pred"/g) === aiRows.length
+      && count(ah, /class="ai-lane ai-lane-official"/g) === matchedRows.length, true);
+    check('AI卡池预测页：尚无官方名单的卡池只显示预测并标注「尚未公布 · 纯预测」',
+      count(ah, /class="ai-unpub"/g) === unmatchedRows.length
+      && /<span class="ai-unpub">尚未公布 · 纯预测<\/span>/.test(ah), true);
+    check('AI卡池预测页：下划线只画在预测里命中官方名单的干员上（按 charId 判命中）',
+      count(ah, /class="is-hit ai-op"/g) === matchedRows.reduce((a, r) => a + r.hit, 0)
+      && aiRows.every((r) => r.predicted.every((o) => !o.hit
+        || (r.official || []).some((x) => x.charId && x.charId === o.charId))), true);
+    check('AI卡池预测页：命中统计（6★/5★）与逐位命中口径一致',
+      matchedRows.every((r) => r.hit === r.hit6 + r.hit5
+        && r.total === r.total6 + r.total5
+        && r.predicted.filter((o) => o.hit).length === r.hit), true);
+    /* 排序：进行中置顶 → 未开始（开始日升序）→ 已结束（开始日倒序） */
+    const stRank = { live: 0, pending: 1, ended: 2 };
+    check('AI卡池预测页：排序 = 进行中置顶 → 未开始（开始日升序）→ 已结束（开始日倒序）',
+      aiRows.every((r, i) => !i || (() => {
+        const a = aiRows[i - 1];
+        if (stRank[a.status] !== stRank[r.status]) return stRank[a.status] < stRank[r.status];
+        if (a.status === 'pending') return a.startDate <= r.startDate;
+        return a.startDate >= r.startDate;
+      })()), true);
+    check('AI卡池预测页：状态胶囊与状态一致（进行中 / 未开始 / 已结束）',
+      count(ah, /class="pill-live"/g) === aiRows.filter((r) => r.status === 'live').length
+      && count(ah, /class="pill-pending"/g) === aiRows.filter((r) => r.status === 'pending').length
+      && count(ah, /class="pill-ended"/g) === aiRows.filter((r) => r.status === 'ended').length, true);
+    check('AI卡池预测页：卡池名 / 类型徽章 / 起止日期都在卡片头',
+      aiRows.every((r) => ah.includes(r.name) && ah.includes(r.startDate) && ah.includes(r.endDate)), true);
+    check('AI卡池预测页：右栏是「说明」而非其它页的筛选表单',
+      /<span class="h">说明<\/span>/.test(ah) && /关于 AI卡池预测/.test(ah), true);
+    /* 图片模式：没有文字名可画线 → 命中改用绿色描边圈出头像（CSS 契约） */
+    const aiPic = await renderRoute('/ai-predictions', async (s) => {
+      await s.loadAiPredictions('sc');
+      s.setAvatarMode('image');
+    });
+    check('AI卡池预测页：图片模式仍保留命中标记（is-hit 落在头像外层）',
+      count(aiPic.html, /class="is-hit ai-op"/g) === matchedRows.reduce((a, r) => a + r.hit, 0)
+      && /\.ai-op\.is-hit \.avt\{/.test(cssAll), true);
+    check('AI卡池预测页：命中下划线样式（.ai-op.is-hit .tag 带 text-decoration:underline）',
+      /\.ai-op\.is-hit \.tag\{[^}]*text-decoration:underline/.test(cssAll), true);
+
+    /* 切服：国际服加载并渲染自己的那份 */
+    const aiEn = await renderRoute('/ai-predictions', async (s) => {
+      s.setServer('en');
+      await s.loadAiPredictions('en');
+    });
+    check('AI卡池预测页（国际服）：切服后加载并渲染国际服的预测',
+      aiEn.store.aiPredictionRows.length > 0
+      && count(aiEn.html, /<article[^>]*class="[^"]*\bai-pool\b[^"]*"/g) === aiEn.store.aiPredictionRows.length, true);
+
+    /* 按需加载 + 404 语义：首屏不拉 predictions_banners_*.json */
+    const loadSrcAi = fs.readFileSync(path.join(ROOT, 'src/lib/loadData.js'), 'utf8');
+    const aiSrc = fs.readFileSync(path.join(ROOT, 'src/lib/aiPredictions.js'), 'utf8');
+    check('AI卡池预测：首屏 loadData 不拉 predictions_banners_*.json（不阻塞卡池等页面）',
+      !/predictions_banners/.test(loadSrcAi) && /predictions_banners_/.test(aiSrc), true);
+    const { loadAiPredictionFile } = await vite.ssrLoadModule('/src/lib/aiPredictions.js');
+    check('AI卡池预测：404 视为「该服暂无 AI 卡池预测」（返回 null，不报错）',
+      await loadAiPredictionFile('__none__'), null);
+    const { loadSiteData: loadSiteDataAi } = await vite.ssrLoadModule('/src/lib/loadData.js');
+    const seenAi = [];
+    const realFetchAi = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => { seenAi.push(String(url)); return realFetchAi(url, opts); };
+    await loadSiteDataAi();
+    globalThis.fetch = realFetchAi;
+    check('AI卡池预测：真正跑一次首屏加载，全程没有 predictions_banners_*.json 请求',
+      seenAi.filter((u) => /predictions_banners_/.test(u)).length, 0);
   }
 
   /* ---------------- 干员名悬停提示：日文名 / 英文名（2026-12-24 用户要求） ----------------
