@@ -140,6 +140,9 @@ export const useSiteStore = defineStore('site', {
        ⚠️ 干员那组**只高亮、不过滤**（2026-12-20 用户改口径，见 setPredOps）。
        ⚠️ 干员名分服（`scName` 三服各一套）→ 切服务器时与统计页的高亮 / 置灰名单一样清空。 */
     predFilters: emptyPredFilters(),
+    /* AI卡池预测页：窄屏只显示一栏时当前选哪栏（double 常驻标准 / classic 常驻中坚）；
+       宽屏两栏都显示，这个状态不起作用。切换按钮在**顶栏**（AppTopbar）。 */
+    aiColumn: 'double',
     firstUpRange: { from: '', to: '' }, // 首次UP间隔页：按首次日期筛（空 = 不限）
     firstUpPool: 'std',                // 卡池类型：std 标准寻访 | mid 中坚寻访（只看常驻中坚）
     firstUpMode: 'shop',               // 统计模式：shop 首次进店 | rotation 首次轮换
@@ -1124,6 +1127,11 @@ export const useSiteStore = defineStore('site', {
       } finally {
         this.aiPredictLoading = { ...this.aiPredictLoading, [srv]: false };
       }
+    },
+
+    /** AI卡池预测：窄屏单栏显示时切到哪一栏（double / classic） */
+    setAiColumn(type) {
+      this.aiColumn = type === 'classic' ? 'classic' : 'double';
     },
 
     setRefDate(date) {

@@ -1589,6 +1589,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 
 /* ---------------- AI卡池预测（/ai-predictions） ----------------
+   中间内容区**左右双栏**：左栏常驻标准寻访、右栏常驻中坚寻访；
+   窄屏（≤1200px 或竖屏）只显示一栏，标题栏右侧的切换按钮（`.ai-type-toggle`）出现。
    每个卡池一张卡片：上栏「AI 预测」、下栏「官方名单」（没有官方名单时只有上栏）；
    预测栏里命中官方名单的干员用**下划线**标出（`.ai-op.is-hit .tag`）。
    ⚠️ 下划线加在 `.tag` 上、不是 `.ai-op` 上：`.tag` 里的「限」「店」是 inline-block，
@@ -1598,7 +1600,17 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   padding:8px 16px;font-size:12px;color:var(--muted);line-height:1.7;
   border-bottom:1px solid var(--border);background:#fbfdff;
 }
-.ai-list{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
+/* 窄屏切换按钮（挂在**顶栏** AppTopbar）：宽屏隐藏（两栏都显示） */
+.ai-type-toggle{display:none}
+.ai-type-toggle button{flex:0 0 auto;padding:5px 10px}
+.ai-cols{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:12px;padding:14px 16px;align-items:start;
+}
+.ai-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ai-col-hd{display:flex;align-items:center;gap:8px;padding:0 2px}
+.ai-col-hd .badge{margin-left:0}
+.ai-col-count{font-size:12px;color:var(--muted)}
 .ai-pool{border:1px solid var(--border);border-radius:10px;background:#fff;overflow:hidden}
 .ai-pool.is-live{border-color:#b9e6d4;box-shadow:inset 3px 0 0 0 var(--ok)}
 .ai-pool-hd{
@@ -1635,6 +1647,13 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   text-decoration-color:var(--ok);
 }
 .ai-op.is-hit .avt{outline:2px solid var(--ok);outline-offset:1px;border-radius:8px}
+/* 窄屏（与站点停靠断点对齐：横屏 ≥900px 才停靠双抽屉，这里再留出双栏空间取 1200px）：
+   只显示当前选中的那一栏（默认常驻标准寻访），标题栏出现切换按钮 */
+@media (max-width:1200px), (orientation:portrait){
+  .ai-type-toggle{display:flex}
+  .ai-cols{grid-template-columns:minmax(0,1fr)}
+  .ai-col:not(.is-active){display:none}
+}
 @media (max-width:640px){
   .ai-lane{grid-template-columns:1fr;gap:2px}
   .ai-hit-stat,.ai-unpub{margin-left:0}
