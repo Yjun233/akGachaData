@@ -108,8 +108,11 @@ aside.drawer.show{transform:none}
 
 /* 横屏宽屏：抽屉改为「停靠」——默认展开并挤压中间内容，勾选 = 收起，无遮罩。
    顶栏宽度收进中间区域（左右被抽屉占掉），抽屉顶到最上方。
-   这样操作中间页面时不会把左右栏关掉。 */
-@media (orientation:landscape) and (min-width:900px){
+   这样操作中间页面时不会把左右栏关掉。
+   ⚠️ 2026-12-26 断点 900px → 1200px（与 useLayout.js 的 mqDocked 同步）：
+   两个抽屉各 250px，<1200px 时中间内容不到 660px，会出现中部比左右栏还窄的观感；
+   现在 900~1199px 横屏抽屉走浮层，中间占满。 */
+@media (orientation:landscape) and (min-width:1200px){
   aside.drawer{transform:none;box-shadow:none}
   aside.drawer:not(.show){transform:translateX(-100%)}
   aside.drawer-right:not(.show){transform:translateX(100%)}
@@ -1678,8 +1681,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 .ai-gap-filler{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}
 .ai-gap-filler .badge{margin-left:0}
-/* 窄屏（与站点停靠断点对齐：横屏 ≥900px 才停靠双抽屉，这里再留出双栏空间取 1200px）：
-   只显示当前选中的那一栏（默认常驻标准寻访），标题栏出现切换按钮 */
+/* 窄屏（与站点停靠断点对齐：横屏 ≥1200px 才停靠双抽屉；这里取同一断点 1200px）：
+   只显示当前选中的那一栏（默认常驻标准寻访），顶栏出现切换按钮 */
 @media (max-width:1200px), (orientation:portrait){
   .ai-type-toggle{display:flex}
   .ai-cols{grid-template-columns:minmax(0,1fr)}

@@ -2,8 +2,10 @@
  * 布局状态：响应式断点 + 左右抽屉开合。
  *
  * 抽屉在两种形态下含义不同（与原型一致）：
- *  - **停靠**（横屏宽屏 `orientation:landscape and min-width:900px`）：默认展开并挤压内容，
+ *  - **停靠**（横屏宽屏 `orientation:landscape and min-width:1200px`）：默认展开并挤压内容，
  *    `navToggled` 表示「用户把它收起」；此时没有遮罩。
+ *    ⚠️ 2026-12-26 由 900px 提到 1200px：900~1199px 横屏停靠时中间内容只有 360~660px，
+ *    会出现「页面中部比左右栏还窄」的观感问题；现在这个区间抽屉改为浮层，中间占满宽度。
  *  - **浮层**（竖屏 / 窄屏）：默认收起，`navToggled` 表示「用户把它展开」；展开时盖住内容并显示遮罩。
  *
  * 统一对外暴露 `navShow` / `filterShow`：**true = 抽屉可见**，视图直接用这个值即可。
@@ -13,7 +15,7 @@ import { ref, computed } from 'vue';
 
 const mqCard = window.matchMedia('(max-width: 640px)');
 const mqNarrow = window.matchMedia('(max-width: 900px), (orientation: portrait)');
-const mqDocked = window.matchMedia('(orientation: landscape) and (min-width: 900px)');
+const mqDocked = window.matchMedia('(orientation: landscape) and (min-width: 1200px)');
 
 const isCard = ref(mqCard.matches);      // 手机宽度 → 卡池列表用卡片
 const isNarrow = ref(mqNarrow.matches);
