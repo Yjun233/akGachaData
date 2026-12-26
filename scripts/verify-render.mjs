@@ -4299,6 +4299,10 @@ try {
         && r.total5 === fiveOf(r.official).length
         && r.total === r.total6 + r.total5
         && r.predicted.filter((o) => o.hit).length === r.hit), true);
+    check('AI卡池预测页：命中统计在 6★/5★ 之后追加「合计 x/总数」',
+      matchedRows.length > 0
+      && count(ah, /合计 \d+\/\d+/g) === matchedRows.length
+      && matchedRows.every((r) => ah.includes(`合计 ${r.hit}/${r.total}`)), true);
     const sumHit = matchedRows.reduce((a, r) => a + r.hit, 0);
     const sumTotal = matchedRows.reduce((a, r) => a + r.total, 0);
     check('AI卡池预测页：页头命中汇总分母 = 有官方名单卡池的官方名单总人数',
