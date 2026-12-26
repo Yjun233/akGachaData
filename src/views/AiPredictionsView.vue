@@ -18,8 +18,10 @@
  * 干员标签复用 `OpTag`（跟随左栏「简洁 / 图片」模式，保留「限」「店」标记）。
  * 每条名单（AI 预测 / 官方名单）里再按星级分两栏：宽屏左 6★、右 5★。
  * 两栏的**最大宽度** = 该栏里最长的 6★ / 5★ 名单（`measureWidths()` 量完写到 `.ai-col` 的
- * `--ai-six-w` / `--ai-five-w`）；页面变窄时两栏按最大宽度**等比例收缩**、一起换行，
- * 不会一边一行、另一边被挤成多行；窄屏（同一断点）改为 6★ / 5★ 上下两栏（纯 CSS）。
+ * `--ai-six-w` / `--ai-five-w`）；页面变窄时两栏按最大宽度**等比例收缩**、一起换行。
+ * 再**全局统一**判断：只要任意一条名单并排时任一星级会被挤成 **≥3 行** → 所有卡池统一加
+ * `.is-stacked` 改为上下两栏（6★ 在上、5★ 在下），否则全部左右两栏。
+ * 这个判断与「窄屏只显示一类寻访」的断点**无关**，宽屏双栏时也可能出现。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useSiteStore } from '../stores/site.js';
@@ -55,21 +57,47 @@ const setColRef = (type, el) => {
   else colEls.delete(type);
 };
 
+/** 宽屏 6★ / 5★ 并排时的列间距（与 CSS `.ai-ops` 的 column-gap 一致） */
+const AI_RAR_GAP = 10;
+
+/** 单个标签的外宽（含左右 margin，`.tag` 自带 `margin-right:3px`） */
+const itemOuterWidth = (node) => {
+  const r = node.getBoundingClientRect();
+  const cs = getComputedStyle(node);
+  return r.width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+};
+
+/** 一组标签在给定宽度里会折成几行（贪心模拟 flex-wrap，与浏览器一致） */
+const countLines = (nodes, width) => {
+  if (!nodes.length) return 0;
+  let lines = 1;
+  let x = 0;
+  for (const node of nodes) {
+    const w = itemOuterWidth(node);
+    if (x > 0 && x + w > width + 0.5) {
+      lines += 1;
+      x = w;
+    } else {
+      x += w;
+    }
+  }
+  return lines;
+};
+
 /**
- * 宽屏：量出每栏里最长的 6★ / 5★ 名单的自然宽度，写到该栏的 `--ai-six-w` / `--ai-five-w`
- * 作为两栏的**最大宽度**（同栏所有卡片等宽、5★ 栏起点对齐）；页面变窄时由 CSS flex
- * 按这两个最大宽度等比例收缩。窄屏（6★/5★ 已变上下两栏）清掉变量，交回 CSS。
+ * 1) 量出每栏里最长的 6★ / 5★ 名单的自然宽度，写到该栏的 `--ai-six-w` / `--ai-five-w`
+ *    作为两栏的**最大宽度**（同栏所有卡片等宽、5★ 栏起点对齐）；页面变窄时由 CSS flex
+ *    按这两个最大宽度等比例收缩。
+ * 2) **全局统一**判断：按并排时的实际列宽模拟换行，只要任意一条名单里任一星级会被挤成
+ *    ≥3 行 → 所有卡池统一加 `.is-stacked` 改为上下两栏（要么全部左右、要么全部上下）。
+ *    与「窄屏只显示一类寻访」的断点无关。
  */
 const measureWidths = () => {
-  if (typeof window === 'undefined' || !window.matchMedia) return;
-  const narrow = window.matchMedia('(max-width:1200px), (orientation:portrait)').matches;
-  for (const el of colEls.values()) {
-    if (narrow) {
-      el.style.removeProperty('--ai-six-w');
-      el.style.removeProperty('--ai-five-w');
-      continue;
-    }
-    /* 临时关掉收缩/换行，量两栏各自的自然宽度（不换行时的最大宽度） */
+  if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return;
+  const cols = [...colEls.values()];
+  const colWidths = new Map();
+  /* 1) 量每栏最长 6★ / 5★ 名单的自然宽度并写入变量 */
+  for (const el of cols) {
     el.classList.add('ai-measuring');
     let six = 0;
     let five = 0;
@@ -84,6 +112,35 @@ const measureWidths = () => {
     else el.style.removeProperty('--ai-six-w');
     if (five > 0) el.style.setProperty('--ai-five-w', `${Math.ceil(five)}px`);
     else el.style.removeProperty('--ai-five-w');
+    colWidths.set(el, { six, five });
+  }
+  /* 2) 只要任意一条可见名单并排会挤成 ≥3 行 → 全局统一改上下栏 */
+  let stackAll = false;
+  for (const el of cols) {
+    const { six, five } = colWidths.get(el);
+    for (const ops of el.querySelectorAll('.ai-ops')) {
+      const avail = ops.clientWidth;
+      if (!avail) continue; /* 该栏当前不可见（窄屏隐藏的那一栏），显示后会再量 */
+      let sixW = six;
+      let fiveW = five;
+      if (avail >= six + five + AI_RAR_GAP) {
+        fiveW = avail - AI_RAR_GAP - six;
+      } else if (six + five > 0) {
+        const k = Math.max(0, avail - AI_RAR_GAP) / (six + five);
+        sixW = six * k;
+        fiveW = five * k;
+      }
+      const sixLines = countLines([...ops.querySelectorAll('.ai-six > *')], sixW);
+      const fiveLines = countLines([...ops.querySelectorAll('.ai-five > *')], fiveW);
+      if (sixLines >= 3 || fiveLines >= 3) {
+        stackAll = true;
+        break;
+      }
+    }
+    if (stackAll) break;
+  }
+  for (const el of cols) {
+    el.querySelectorAll('.ai-ops').forEach((ops) => ops.classList.toggle('is-stacked', stackAll));
   }
 };
 
@@ -98,8 +155,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', measureWidths));
 /** 切服务器时加载新服的 AI 卡池预测 */
 watch(() => site.server, (id) => site.loadAiPredictions(id));
 
-/** 预测数据 / 展示模式（简洁↔图片）变化后重新量两栏最大宽度 */
-watch([columns, () => site.avatarMode], () => nextTick(measureWidths));
+/** 预测数据 / 展示模式（简洁↔图片）/ 窄屏切换栏位后，重新量宽度与是否改上下栏 */
+watch([columns, () => site.avatarMode, () => site.aiColumn], () => nextTick(measureWidths));
 </script>
 
 <template>

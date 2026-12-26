@@ -1648,7 +1648,11 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .ai-rar{display:flex;flex-wrap:wrap;align-items:center;min-width:0;line-height:1.9}
 .ai-six{flex:0 1 var(--ai-six-w,max-content)}
 .ai-five{flex:1 1 var(--ai-five-w,max-content)}
-/* 量自然宽度时临时加在栏上：两栏各自不换行、按内容撑开 */
+/* 全局统一：任意一条名单并排时任一星级会被挤成 ≥3 行 → JS 给所有 .ai-ops 加 .is-stacked，
+   所有卡池一起改为上下两栏（6★ 在上、5★ 在下）。与「窄屏只显示一类寻访」的断点无关。 */
+.ai-ops.is-stacked{flex-direction:column;gap:2px}
+.ai-ops.is-stacked .ai-six,.ai-ops.is-stacked .ai-five{flex:none;width:auto}
+/* 量自然宽度时临时加在栏上：两栏各自不换行、按内容撑开（写在 .is-stacked 之后以便覆盖） */
 .ai-col.ai-measuring .ai-ops{display:block}
 .ai-col.ai-measuring .ai-rar{flex:none;width:max-content;flex-wrap:nowrap}
 .ai-op{display:inline-flex;align-items:center}
@@ -1680,9 +1684,6 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   .ai-type-toggle{display:flex}
   .ai-cols{grid-template-columns:minmax(0,1fr)}
   .ai-col:not(.is-active){display:none}
-  /* 窄屏：6★ / 5★ 改为上下两栏（6★ 在上） */
-  .ai-ops{flex-direction:column;gap:2px}
-  .ai-six,.ai-five{flex:none;width:auto}
 }
 @media (max-width:640px){
   .ai-lane{grid-template-columns:1fr;gap:2px}
