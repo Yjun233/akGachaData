@@ -4133,15 +4133,17 @@ try {
       matchedRows.every((r) => r.hit === r.hit6 + r.hit5
         && r.total === r.total6 + r.total5
         && r.predicted.filter((o) => o.hit).length === r.hit), true);
-    /* 排序：进行中置顶 → 未开始（开始日升序）→ 已结束（开始日倒序） */
-    const stRank = { live: 0, pending: 1, ended: 2 };
-    check('AI卡池预测页：排序 = 进行中置顶 → 未开始（开始日升序）→ 已结束（开始日倒序）',
+    /* 排序：按开始日期倒序（新的在前）；进行中不置顶（只保留高亮） */
+    check('AI卡池预测页：按开始日期倒序（新的在前），进行中不置顶',
       aiRows.every((r, i) => !i || (() => {
         const a = aiRows[i - 1];
-        if (stRank[a.status] !== stRank[r.status]) return stRank[a.status] < stRank[r.status];
-        if (a.status === 'pending') return a.startDate <= r.startDate;
-        return a.startDate >= r.startDate;
-      })()), true);
+        return a.startDate > r.startDate || (a.startDate === r.startDate && a.id >= r.id);
+      })())
+      && (() => {
+        const live = aiRows.find((r) => r.status === 'live');
+        const hasLater = !!live && aiRows.some((r) => r.startDate > live.startDate);
+        return !hasLater || aiRows[0].id !== live.id;
+      })(), true);
     check('AI卡池预测页：状态胶囊与状态一致（进行中 / 未开始 / 已结束）',
       count(ah, /class="pill-live"/g) === aiRows.filter((r) => r.status === 'live').length
       && count(ah, /class="pill-pending"/g) === aiRows.filter((r) => r.status === 'pending').length
