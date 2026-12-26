@@ -4099,7 +4099,7 @@ try {
     check('AI卡池预测页：宽屏双栏 / 窄屏单栏 + 顶栏切换按钮（CSS 契约）',
       /\.ai-cols\{[^}]*grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/.test(cssAll)
       && /\.ai-type-toggle\{display:none\}/.test(cssAll)
-      && /@media \(max-width:1200px\), \(orientation:portrait\)\{\s*\.ai-type-toggle\{display:flex\}\s*\.ai-cols\{grid-template-columns:minmax\(0,1fr\)\}\s*\.ai-col:not\(\.is-active\)\{display:none\}\s*\}/.test(cssAll), true);
+      && /@media \(max-width:1200px\), \(orientation:portrait\)\{\s*\.ai-type-toggle\{display:flex\}\s*\.ai-cols\{grid-template-columns:minmax\(0,1fr\)\}\s*\.ai-col:not\(\.is-active\)\{display:none\}[\s\S]*?\}/.test(cssAll), true);
     /* 顶栏切到「中坚寻访」→ 窄屏显示右栏（常驻中坚寻访） */
     const aiMid = await renderRoute('/ai-predictions', async (s) => {
       await s.loadAiPredictions('sc');
@@ -4188,6 +4188,27 @@ try {
     check('AI卡池预测页：有官方名单的卡池同时渲染「AI 预测」与「官方名单」上下两栏',
       count(ah, /class="ai-lane ai-lane-pred"/g) === aiRows.length
       && count(ah, /class="ai-lane ai-lane-official"/g) === matchedRows.length, true);
+    /* 星级分栏：每条名单（AI 预测 / 官方名单）再拆成 6★ / 5★ 两组；
+       宽屏左 6★、右 5★（6★ 栏宽以该栏最长名单为准），窄屏改为上下两栏 */
+    const sixOf = (ops) => (ops || []).filter((o) => o.rarity === 6);
+    const fiveOf = (ops) => (ops || []).filter((o) => o.rarity !== 6);
+    const laneCount = aiRows.length + matchedRows.length;
+    const sixGroups = [...ah.matchAll(/<div class="ai-rar ai-six">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    const fiveGroups = [...ah.matchAll(/<div class="ai-rar ai-five">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    const totalSix = aiRows.reduce((a, r) => a + sixOf(r.predicted).length
+      + (r.official ? sixOf(r.official).length : 0), 0);
+    const totalFive = aiRows.reduce((a, r) => a + fiveOf(r.predicted).length
+      + (r.official ? fiveOf(r.official).length : 0), 0);
+    check('AI卡池预测页：每条名单按星级拆成 6★ / 5★ 两组（六星在前、五星在后）',
+      sixGroups.length === laneCount && fiveGroups.length === laneCount
+      && sixGroups.every((g) => !/class="[^"]*\btag\b[^"]*\br5\b/.test(g))
+      && fiveGroups.every((g) => !/class="[^"]*\btag\b[^"]*\br6\b/.test(g))
+      && sixGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br6\b/g), 0) === totalSix
+      && fiveGroups.reduce((a, g) => a + count(g, /class="[^"]*\btag\b[^"]*\br5\b/g), 0) === totalFive, true);
+    check('AI卡池预测页：宽屏 6★/5★ 左右两栏（6★ 栏宽以最长名单为准）、窄屏上下两栏（CSS 契约）',
+      /\.ai-ops\{\s*display:grid;grid-template-columns:var\(--ai-six-w,max-content\) minmax\(0,1fr\)/.test(cssAll)
+      && /\.ai-six\{flex-wrap:nowrap;width:max-content\}/.test(cssAll)
+      && /@media \(max-width:1200px\), \(orientation:portrait\)\{[\s\S]*?\.ai-ops\{grid-template-columns:minmax\(0,1fr\);gap:2px\}[\s\S]*?\.ai-six\{flex-wrap:wrap;width:auto\}/.test(cssAll), true);
     check('AI卡池预测页：尚无官方名单的卡池只显示预测并标注「尚未公布 · 纯预测」',
       count(ah, /class="ai-unpub"/g) === unmatchedRows.length
       && /<span class="ai-unpub">尚未公布 · 纯预测<\/span>/.test(ah), true);
