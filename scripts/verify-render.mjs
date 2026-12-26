@@ -4163,12 +4163,16 @@ try {
       && unmatchedRows.every((r) => !officialIds.has(r.id) && !customNames.has(r.name)), true);
     /* 自定义卡池计入已知名单：网站自定义（banners_custom_*.json）+ 本地自设 */
     const customMatched = matchedRows.filter((r) => r.officialBanner?.custom);
-    check('AI卡池预测页：自定义卡池的官方名单也计入（如国服常驻标准寻访201），并标注「自定义」',
+    check('AI卡池预测页：自定义卡池的官方名单也计入（如国服常驻标准寻访201）',
       customMatched.length > 0
       && customMatched.every((r) => r.official && r.official.length > 0)
-      && customMatched.some((r) => r.id === '20261231_double_0201' && r.hit > 0)
-      /* SSR 的 `<template v-if>` 会输出片段锚点注释，所以注释可选 */
-      && count(ah, /官方名单(?:<!--\[-->)?（自定义）/g) === customMatched.length, true);
+      && customMatched.some((r) => r.id === '20261231_double_0201' && r.hit > 0), true);
+    check('AI卡池预测页：自定义来源不写「（自定义）」，改为卡池标题虚线下划线 + 悬停气泡「自定义卡池」',
+      !/（自定义）/.test(ah)
+      && count(ah, /class="(?=[^"]*\bai-pool-name\b)(?=[^"]*\bis-custom\b)[^"]*"/g) === customMatched.length
+      && count(ah, /data-tip="自定义卡池"/g) === customMatched.length
+      && /\.ai-pool-name\.is-custom\{[^}]*text-decoration:underline dashed/.test(cssAll)
+      && /\.ai-pool-name\.is-custom:hover::after\{[^}]*content:attr\(data-tip\)/.test(cssAll), true);
     /* 夹具：预测 id 与自定义卡池合成 id 不同，按名字匹配也能对上名单并判命中 */
     const fxCustom = aiPredictionRows({
       '20261231_double_0201': {
@@ -4235,10 +4239,17 @@ try {
       count(ah, /class="is-hit ai-op"/g) === matchedRows.reduce((a, r) => a + r.hit, 0)
       && aiRows.every((r) => r.predicted.every((o) => !o.hit
         || (r.official || []).some((x) => x.charId && x.charId === o.charId))), true);
-    check('AI卡池预测页：命中统计（6★/5★）与逐位命中口径一致',
+    check('AI卡池预测页：命中统计分母 = 官方名单人数（6★/5★ 按官方人数），分子 = 命中数',
       matchedRows.every((r) => r.hit === r.hit6 + r.hit5
+        && r.total === r.official.length
+        && r.total6 === sixOf(r.official).length
+        && r.total5 === fiveOf(r.official).length
         && r.total === r.total6 + r.total5
         && r.predicted.filter((o) => o.hit).length === r.hit), true);
+    const sumHit = matchedRows.reduce((a, r) => a + r.hit, 0);
+    const sumTotal = matchedRows.reduce((a, r) => a + r.total, 0);
+    check('AI卡池预测页：页头命中汇总分母 = 有官方名单卡池的官方名单总人数',
+      new RegExp(`命中 ${sumHit} / ${sumTotal} 位`).test(ah), true);
     /* 排序：按开始日期倒序（新的在前）；进行中不置顶（只保留高亮） */
     check('AI卡池预测页：按开始日期倒序（新的在前），进行中不置顶',
       aiRows.every((r, i) => !i || (() => {
