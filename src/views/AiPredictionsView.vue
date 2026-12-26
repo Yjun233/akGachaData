@@ -16,13 +16,20 @@
  * 窄屏（≤1200px 或竖屏）只显示一栏，**顶栏**（AppTopbar）出现切换按钮
  * （默认常驻标准寻访，状态在 store 的 `aiColumn`），纯 CSS 控制显隐（两栏始终渲染，SSR 与宽屏一致）。
  * 干员标签复用 `OpTag`（跟随左栏「简洁 / 图片」模式，保留「限」「店」标记）。
+ * 每条名单（AI 预测 / 官方名单）里再按星级分两栏：宽屏左 6★、右 5★，
+ * **6★ 栏宽度 = 该栏最长的 6★ 名单**（`measureSixWidth()` 量完写到 `.ai-col` 的 `--ai-six-w`，
+ * 让同栏所有卡片的 5★ 栏起点对齐）；窄屏（同一断点）改为 6★ / 5★ 上下两栏（纯 CSS）。
  */
-import { computed, onMounted, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useSiteStore } from '../stores/site.js';
 import OpTag from '../components/OpTag.vue';
 import { CAT_CLASS, TYPE_LABEL } from '../lib/constants.js';
 
 const site = useSiteStore();
+
+/** 把一条名单按星级拆成 6★ / 5★ 两组（宽屏左右两栏、窄屏上下两栏） */
+const sixOf = (ops) => (ops || []).filter((o) => o.rarity === 6);
+const fiveOf = (ops) => (ops || []).filter((o) => o.rarity !== 6);
 
 const payload = computed(() => site.aiPredictions);
 const rows = computed(() => site.aiPredictionRows);
@@ -40,11 +47,46 @@ const gapCount = (col) => col.items.filter((it) => it.gap).length;
 const typeLabel = (t) => TYPE_LABEL[t] || t || '—';
 const catClass = (t) => CAT_CLASS[site.categories[t]] || 'c-oth';
 
+/** 各栏的 DOM 引用（量 6★ 栏宽度用） */
+const colEls = new Map();
+const setColRef = (type, el) => {
+  if (el) colEls.set(type, el);
+  else colEls.delete(type);
+};
+
+/**
+ * 宽屏：把每栏里最长的 6★ 名单宽度写到该栏的 `--ai-six-w`，同栏所有卡片的 6★ 栏等宽、
+ * 5★ 栏起点对齐；窄屏（6★/5★ 已变上下两栏）清掉这个变量，交回 CSS。
+ */
+const measureSixWidth = () => {
+  if (typeof window === 'undefined' || !window.matchMedia) return;
+  const narrow = window.matchMedia('(max-width:1200px), (orientation:portrait)').matches;
+  for (const el of colEls.values()) {
+    if (narrow) {
+      el.style.removeProperty('--ai-six-w');
+      continue;
+    }
+    let max = 0;
+    el.querySelectorAll('.ai-six').forEach((node) => {
+      max = Math.max(max, node.getBoundingClientRect().width);
+    });
+    if (max > 0) el.style.setProperty('--ai-six-w', `${Math.ceil(max)}px`);
+  }
+};
+
 /** 进入页面才加载（不参与首屏） */
-onMounted(() => site.loadAiPredictions());
+onMounted(() => {
+  site.loadAiPredictions();
+  nextTick(measureSixWidth);
+  window.addEventListener('resize', measureSixWidth);
+});
+onBeforeUnmount(() => window.removeEventListener('resize', measureSixWidth));
 
 /** 切服务器时加载新服的 AI 卡池预测 */
 watch(() => site.server, (id) => site.loadAiPredictions(id));
+
+/** 预测数据 / 展示模式（简洁↔图片）变化后重新量 6★ 栏宽度 */
+watch([columns, () => site.avatarMode], () => nextTick(measureSixWidth));
 </script>
 
 <template>
@@ -71,8 +113,8 @@ watch(() => site.server, (id) => site.loadAiPredictions(id));
 
     <div v-else class="ai-cols">
       <section
-        v-for="col in columns" :key="col.type" class="ai-col"
-        :class="{ 'is-active': site.aiColumn === col.type }"
+        v-for="col in columns" :key="col.type" :ref="(el) => setColRef(col.type, el)"
+        class="ai-col" :class="{ 'is-active': site.aiColumn === col.type }"
       >
         <div class="ai-col-hd">
           <span class="badge cat" :class="catClass(col.type)">{{ typeLabel(col.type) }}</span>
@@ -119,10 +161,18 @@ watch(() => site.server, (id) => site.loadAiPredictions(id));
             <div class="ai-lane ai-lane-pred">
               <div class="ai-lane-label">AI 预测</div>
               <div class="ai-ops">
-                <span
-                  v-for="o in it.predicted" :key="o.charId || o.scCharName" class="ai-op"
-                  :class="{ 'is-hit': o.hit }"
-                ><OpTag :op="o" /></span>
+                <div class="ai-rar ai-six">
+                  <span
+                    v-for="o in sixOf(it.predicted)" :key="o.charId || o.scCharName" class="ai-op"
+                    :class="{ 'is-hit': o.hit }"
+                  ><OpTag :op="o" /></span>
+                </div>
+                <div class="ai-rar ai-five">
+                  <span
+                    v-for="o in fiveOf(it.predicted)" :key="o.charId || o.scCharName" class="ai-op"
+                    :class="{ 'is-hit': o.hit }"
+                  ><OpTag :op="o" /></span>
+                </div>
               </div>
             </div>
 
@@ -131,7 +181,12 @@ watch(() => site.server, (id) => site.loadAiPredictions(id));
                 官方名单<template v-if="it.officialBanner?.custom">（自定义）</template>
               </div>
               <div class="ai-ops">
-                <OpTag v-for="o in it.official" :key="o.charId || o.scCharName" :op="o" />
+                <div class="ai-rar ai-six">
+                  <OpTag v-for="o in sixOf(it.official)" :key="o.charId || o.scCharName" :op="o" />
+                </div>
+                <div class="ai-rar ai-five">
+                  <OpTag v-for="o in fiveOf(it.official)" :key="o.charId || o.scCharName" :op="o" />
+                </div>
               </div>
             </div>
           </article>

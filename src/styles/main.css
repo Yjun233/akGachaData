@@ -1640,7 +1640,14 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .ai-lane + .ai-lane{border-top:1px dashed var(--border)}
 .ai-lane-label{font-size:12px;font-weight:700;color:var(--blue-700);padding-top:2px;white-space:nowrap}
 .ai-lane-official .ai-lane-label{color:var(--muted)}
-.ai-ops{display:flex;flex-wrap:wrap;align-items:center;min-width:0;line-height:1.9}
+/* 每条名单里再按星级分两栏：宽屏左 6★、右 5★（6★ 栏宽度 = 该栏最长的 6★ 名单，由 JS 写 --ai-six-w；
+   没有该变量时退回 max-content）；窄屏在下方媒体查询里改成上下两栏 */
+.ai-ops{
+  display:grid;grid-template-columns:var(--ai-six-w,max-content) minmax(0,1fr);
+  gap:4px 10px;align-items:start;min-width:0;
+}
+.ai-rar{display:flex;flex-wrap:wrap;align-items:center;min-width:0;line-height:1.9}
+.ai-six{flex-wrap:nowrap;width:max-content}
 .ai-op{display:inline-flex;align-items:center}
 .ai-op.is-hit .tag{
   text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;
@@ -1670,6 +1677,9 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   .ai-type-toggle{display:flex}
   .ai-cols{grid-template-columns:minmax(0,1fr)}
   .ai-col:not(.is-active){display:none}
+  /* 窄屏：6★ / 5★ 改为上下两栏（6★ 在上） */
+  .ai-ops{grid-template-columns:minmax(0,1fr);gap:2px}
+  .ai-six{flex-wrap:wrap;width:auto}
 }
 @media (max-width:640px){
   .ai-lane{grid-template-columns:1fr;gap:2px}
