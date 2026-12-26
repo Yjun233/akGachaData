@@ -226,7 +226,7 @@ watch([columns, () => site.avatarMode, () => site.aiColumn], () => nextTick(meas
               <span v-else class="pill-ended">已结束</span>
               <span class="ai-pool-date">{{ it.startDate }} ~ {{ it.endDate }}</span>
               <span v-if="it.official" class="ai-hit-stat">
-                命中 6★ {{ it.hit6 }}/{{ it.total6 }}<template v-if="it.total5"> · 5★ {{ it.hit5 }}/{{ it.total5 }}</template>
+                命中 6★ {{ it.hit6 }}/{{ it.total6 }}<template v-if="it.total5"> · 5★ {{ it.hit5 }}/{{ it.total5 }}</template> · 合计 {{ it.hit }}/{{ it.total }}
               </span>
               <span v-else class="ai-unpub">尚未公布 · 纯预测</span>
             </header>
