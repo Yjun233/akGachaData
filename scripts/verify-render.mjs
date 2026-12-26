@@ -4221,6 +4221,13 @@ try {
       && /sixLines\s*>=\s*3\s*\|\|\s*fiveLines\s*>=\s*3/.test(viewSrcAi)
       && /let\s+stackAll\s*=\s*false/.test(viewSrcAi)
       && /ops\.classList\.toggle\('is-stacked',\s*stackAll\)/.test(viewSrcAi), true);
+    /* 抽屉停靠断点 900px → 1200px：两个抽屉各 250px，<1200px 横屏时中间内容不到 660px，
+       会出现「页面中部比左右栏还窄」；现在 900~1199px 走浮层抽屉、中间占满 */
+    const useLayoutSrc = fs.readFileSync(path.join(ROOT, 'src/composables/useLayout.js'), 'utf8');
+    check('停靠断点：横屏 ≥1200px 才停靠双抽屉（CSS 与 useLayout 同步）',
+      /@media \(orientation:landscape\) and \(min-width:1200px\)\{/.test(cssAll)
+      && !/@media \(orientation:landscape\) and \(min-width:900px\)/.test(cssAll)
+      && /matchMedia\('\(orientation: landscape\) and \(min-width: 1200px\)'\)/.test(useLayoutSrc), true);
     check('AI卡池预测页：尚无官方名单的卡池只显示预测并标注「尚未公布 · 纯预测」',
       count(ah, /class="ai-unpub"/g) === unmatchedRows.length
       && /<span class="ai-unpub">尚未公布 · 纯预测<\/span>/.test(ah), true);
