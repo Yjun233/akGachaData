@@ -47,8 +47,8 @@ const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
  *   - `predicted` = 预测干员数组，每位多带 `hit`（是否命中官方名单；无官方名单时恒 false）
  *   - `hit / total`、`hit6 / total6`、`hit5 / total5` = 命中统计（只在有官方名单时有意义）
  *
- * 排序（用户定：全部展示，进行中置顶）：
- *   **进行中**（开始日倒序）→ **未开始**（开始日升序，最近的将来在前）→ **已结束**（开始日倒序）。
+ * 排序（用户定：全部展示，按开始日期倒序 —— 新的在前；**进行中不置顶**，只保留高亮样式）：
+ *   所有卡池统一按 `startDate` 降序，同一天按 id 降序兜底。
  *
  * @param {object|null} predictions  `predictions_banners_<srv>.json` 的内容（null = 该服暂无）
  * @param {Array}       officialBanners 官方已公布卡池（`site.publishedBanners`，含中坚）
@@ -94,17 +94,7 @@ export function aiPredictionRows(predictions, officialBanners, today = '') {
     });
   }
 
-  const rank = { live: 0, pending: 1, ended: 2 };
-  rows.sort((a, b) => {
-    const r = rank[a.status] - rank[b.status];
-    if (r) return r;
-    /* 未开始：最近的将来在前；进行中 / 已结束：新的在前 */
-    const d = a.status === 'pending'
-      ? cmpStr(a.startDate, b.startDate)
-      : cmpStr(b.startDate, a.startDate);
-    if (d) return d;
-    return cmpStr(b.id, a.id);
-  });
+  rows.sort((a, b) => cmpStr(b.startDate, a.startDate) || cmpStr(b.id, a.id));
   return rows;
 }
 

@@ -9,8 +9,8 @@
  *   · 已有官方名单（按卡池 id 在 `site.publishedBanners` 里匹配到）→ **上栏预测、下栏官方名单**；
  *     预测栏里命中官方名单的干员加下划线（`.ai-op.is-hit`）；
  *   · 尚未公布名单 → 只显示上栏预测，并标注「尚未公布 · 纯预测」。
- * 卡片顺序由 `lib/aiPredictions.js` 的 `aiPredictionRows()` 定：
- *   进行中置顶 → 未开始（开始日升序）→ 已结束（开始日倒序）。
+ * 卡片顺序由 `lib/aiPredictions.js` 的 `aiPredictionRows()` 定：按开始日期倒序（新的在前），
+ * 进行中不置顶（只保留绿色描边 + 「进行中」胶囊高亮）。
  * 中间内容区**左右双栏**：左栏「常驻标准寻访」（double）、右栏「常驻中坚寻访」（classic）；
  * 窄屏（≤1200px 或竖屏）只显示一栏，**顶栏**（AppTopbar）出现切换按钮
  * （默认常驻标准寻访，状态在 store 的 `aiColumn`），纯 CSS 控制显隐（两栏始终渲染，SSR 与宽屏一致）。
