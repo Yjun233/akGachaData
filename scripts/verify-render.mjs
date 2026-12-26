@@ -3921,20 +3921,24 @@ try {
     check('预测弹窗：卡池文案后面跟【查看】按钮（两行各一枚）',
       count(recHtml, /class="xup pred-look"/g), 2);
 
-    /* 单期卡池信息弹窗（样式同跨服「查看」）：标题 / 类型徽章 / 起止日期 / 名册 / 限·店 / 高亮 */
+    /* 单期卡池信息面板（2026-12-26 起改为预测弹窗右侧并排面板，不再是叠层弹窗）：
+       标题 / 类型徽章 / 起止日期 / 名册 / 限·店 / 高亮 */
     const { default: BannerInfoDialog } = await vite.ssrLoadModule('/src/components/BannerInfoDialog.vue');
     const infoHtml = await renderToString(createSSRApp(BannerInfoDialog, {
       banner: fBanner, highlight: '夹具',
     }));
-    check('卡池信息弹窗：标题 + 类型徽章 + 起止日期',
+    check('卡池信息面板：标题 + 类型徽章 + 起止日期',
       infoHtml.includes('夹具测试寻访') && infoHtml.includes('常驻标准寻访')
         && infoHtml.includes('2026-12-01 ~ 2026-12-15'), true);
-    check('卡池信息弹窗：6★/5★ 分组 + 限定/进店标记 + 当前干员高亮',
+    check('卡池信息面板：6★/5★ 分组 + 限定/进店标记 + 当前干员高亮',
       infoHtml.includes('6★') && infoHtml.includes('5★')
         && infoHtml.includes('mk-lim') && infoHtml.includes('mk-shop')
         && infoHtml.includes('binfo-cur'), true);
-    check('卡池信息弹窗：叠在预测弹窗上面（`.cbd-mask-top`）',
-      /class="cbd-mask cbd-mask-top"/.test(infoHtml), true);
+    check('卡池信息面板：不再是叠层弹窗（无 .cbd-mask），作为独立面板渲染',
+      /class="cbd-box binfo-box"/.test(infoHtml) && !/cbd-mask/.test(infoHtml), true);
+    const predDlgSrc = fs.readFileSync(path.join(ROOT, 'src/components/PredictionDialog.vue'), 'utf8');
+    check('预测弹窗：右侧并排容器 .pred-duo 同时包住预测弹窗与卡池信息面板',
+      /<div class="pred-duo">[\s\S]*class="cbd-box pred-box"[\s\S]*<BannerInfoDialog/.test(predDlgSrc), true);
     /* 正文关键词染色（2026-12-20 用户要求）：标准池 = 标准黄、中坚池 = 中坚蓝
        （两者与出率提升记录「总/中坚/标准」同色）、进店 = 全站绿；
        只染模型文案四行，**分段渲染**（预测文本是外部产物，不用 `v-html`）。
@@ -3955,6 +3959,15 @@ try {
         && /<span class="kw-mid">中坚池<\/span>/.test(kwHtml)
         && /<span class="kw-shop">进店<\/span>/.test(kwHtml), true);
     const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8');
+    check('预测弹窗：宽屏预测弹窗保持居中，卡池面板绝对定位贴右（不被挤得靠左）',
+      /\.pred-duo\{[^}]*position:relative[^}]*display:flex[^}]*justify-content:center/.test(cssSrc)
+        && /\.binfo-box\{\s*position:absolute;top:0;left:calc\(50% \+ 310px \+ 12px\)/.test(cssSrc), true);
+    check('预测弹窗：窄屏 <1320px 卡池面板盖在预测弹窗上（fixed），顶边避开当前按钮（--bf-top）',
+      /@media \(max-width:1319px\)\{\s*\.binfo-box\{[^}]*position:fixed[^}]*top:var\(--bf-top,120px\)/.test(cssSrc), true);
+    check('预测弹窗：【查看】/【收起】可切换（正在查看的那一行变「收起」，再点收回）',
+      /function onLook\(key\)/.test(predDlgSrc)
+        && /\{\{ infoKey === f\.key \? '收起' : '查看' \}\}/.test(predDlgSrc)
+        && /--bf-top/.test(predDlgSrc), true);
     check('预测正文染色：配色与出率提升记录一致（标准黄 #a97400 / 中坚蓝 #0098DC / 绿 --ok）',
       /\.pred-row \.v \.kw-std\{color:#a97400/.test(cssSrc)
         && /\.pred-row \.v \.kw-mid\{color:#0098DC/.test(cssSrc)
@@ -3987,8 +4000,10 @@ try {
       !!limRow && limRow.released
         && limHtml.includes(`class="pred-meta-tag pred-release">实装 ${limRow.release}`)
         && !limHtml.includes('国服实装'), true);
-    /* 未实装干员（2026-12-19 放开显示）：弹窗照常打开，`next_up` 就是模型给的推算文案 */
-    const unrelRow = enUnrel.find((r) => (r.pred.next_up || '').includes('尚未实装'));
+    /* 未实装干员（2026-12-19 放开显示）：弹窗照常打开，`next_up` 就是模型给的推算文案。
+       2026-12-26：模型也会写「尚未实装（2027-01-11 实装）」/「尚未实装；按…推算」，
+       所以按「预计 … 实装」挑样本（保证测的是带预计日期的推算文案）。 */
+    const unrelRow = enUnrel.find((r) => /尚未实装（预计[^）]*实装）/.test(r.pred.next_up || ''));
     const unrelHtml = unrelRow
       ? await renderToString(createSSRApp(PredictionDialog, {
         row: unrelRow, asOf: enStore.predictions?.meta?.asOf || '',

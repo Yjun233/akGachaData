@@ -1398,9 +1398,8 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .xup.diff:hover{background:#fdf0d8;border-color:var(--warn)}
 /* 弹窗：比自定义卡池那个宽一点（三栏），窄屏竖排 */
 .xup-box{width:min(880px,100%)}
-/* 单期卡池信息弹窗（`.binfo-box`，`BannerInfoDialog`，2026-12-20 加）：
-   从预测弹窗的「上次 UP / 上次进店」点【查看】打开，单栏，所以比三栏的 `.xup-box` 窄。 */
-.binfo-box{width:min(520px,100%)}
+/* 单期卡池信息面板（`.binfo-box`，`BannerInfoDialog`，2026-12-20 加；2026-12-26 起从叠层弹窗
+   改成预测弹窗右侧的面板，宽/窄屏定位见下方预测弹窗那一段 `.pred-duo` / `.binfo-box`）。 */
 /* 弹窗标题栏右侧的「截图」（2026-11-15 加，2026-11-21 由「复制为图片」改名） */
 .xup-shot{
   margin-left:auto;margin-right:8px;font-family:inherit;font-size:12px;font-weight:600;
@@ -1514,8 +1513,28 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 .pred-pcount{margin-left:4px;font-size:10.5px;opacity:.65}
 .ttype.on .pred-pcount{color:#fff;opacity:.8}
 
-/* 预测弹窗：复用 `.cbd-mask` / `.cbd-box` 的壳（层级 80 已够） */
+/* 预测弹窗：复用 `.cbd-mask` / `.cbd-box` 的壳（层级 80 已够）。
+   `.pred-duo`（2026-12-26 用户要求）：点【查看】后卡池信息**不再弹子窗**，显示在预测弹窗右边。
+   ⚠️ 同一天二次调整（用户定）：
+     1) 宽屏（≥1320px）：预测弹窗**保持居中**（别被面板挤得靠左），面板绝对定位贴在右边，
+        宽度随右侧剩余空间收缩（最宽 520px，50vw-346px = 减去 620 弹窗的一半 + 自身 12 间距 + 24 边距）；
+     2) 窄屏（<1320px）：允许面板**盖在预测弹窗上**，但顶边由 JS 设成当前那枚按钮下方
+        （`--bf-top`，见 `PredictionDialog` 的 `placeInfo`），确保不盖住对应按钮；
+        面板在剩余高度内滚动，并加点投影与底下的预测弹窗拉开层次。 */
+.pred-duo{position:relative;display:flex;justify-content:center;width:100%;max-width:100%}
 .pred-box{width:min(620px,100%)}
+.binfo-box{
+  position:absolute;top:0;left:calc(50% + 310px + 12px);
+  width:min(520px,calc(50vw - 346px));max-height:calc(100vh - 48px);
+}
+@media (max-width:1319px){
+  .binfo-box{
+    position:fixed;left:50%;transform:translateX(-50%);z-index:85;
+    top:var(--bf-top,120px);width:min(520px,calc(100vw - 32px));
+    max-height:calc(100vh - var(--bf-top,120px) - 16px);
+    box-shadow:0 10px 30px rgba(15,23,42,.22);
+  }
+}
 .pred-hd{display:flex;align-items:center;gap:8px;min-width:0}
 .pred-hd .avt-img{width:30px;height:30px;flex:0 0 auto}
 .pred-av-lg{width:30px;height:30px;border-radius:7px;object-fit:cover;background:var(--blue-100)}
@@ -1538,8 +1557,10 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
 }
 .pred-row .k{font-size:12px;font-weight:700;color:var(--blue-700)}
 .pred-row .v{font-size:13px;color:var(--ink);line-height:1.7;overflow-wrap:anywhere}
-/* 「上次 UP / 上次进店」文案后面的【查看】（2026-12-20 加）：按钮复用跨服那枚 `.xup`，只补间距 */
+/* 「上次 UP / 上次进店」文案后面的【查看】（2026-12-20 加）：按钮复用跨服那枚 `.xup`，只补间距；
+   2026-12-26 起正在查看的那一行变【收起】（`.is-on` 给个按下的浅蓝底，和跨服 hover 同色系） */
 .pred-look{margin-left:8px;padding:1px 8px;font-size:11.5px}
+.pred-look.is-on{background:var(--blue-50);border-color:var(--blue-500)}
 /* 预测正文的关键词染色（2026-12-20 用户要求）：
    标准池 = 标准黄 `#a97400`、中坚池 = 中坚蓝 `#0098DC`（与出率提升记录「总/中坚/标准」同色），
    进店 = 全站绿 `--ok`。只加粗，不改字号 / 行高。 */
