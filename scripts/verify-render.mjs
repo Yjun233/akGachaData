@@ -4111,6 +4111,43 @@ try {
       !!activeMid && activeMid[2].includes('常驻中坚寻访') && !activeMid[2].includes('常驻标准寻访')
       && /class="on"/.test(midTopbar), true);
 
+    /* 断档空缺：相邻两期常驻中坚寻访之间若被中坚甄选 / 跨年欢庆等占位，插入空缺占位卡
+       （不把两期预测卡片直接挨着）；占位只收该栏相关的官方寻访 */
+    const aiColsData = aiStore.aiPredictionColumns;
+    const allGaps = aiColsData.flatMap((c) => c.items.filter((it) => it.gap));
+    check('AI卡池预测页：断档处渲染空缺占位卡（不把两期预测直接挨着）',
+      allGaps.length > 0
+      && count(ah, /class="ai-gap"/g) === allGaps.length
+      && allGaps.every((g) => ah.includes(g.startDate) && ah.includes(g.endDate)), true);
+    const midGaps = aiColsData.find((c) => c.type === 'classic').items.filter((it) => it.gap);
+    check('AI卡池预测页：常驻中坚寻访的空缺标出占位寻访（中坚甄选 / 跨年欢庆·中坚等）',
+      midGaps.length > 0
+      && midGaps.every((g) => g.fillers.every((f) => ah.includes(f.name)))
+      && midGaps.some((g) => g.fillers.some((f) => f.type === 'clafes'))
+      && midGaps.some((g) => g.fillers.some((f) => f.type === 'clanew')), true);
+    /* 纯函数夹具：不衔接 → 插空缺；首尾相接 → 不插；只收该栏相关的官方卡池 */
+    const { aiPredictionColumns } = await vite.ssrLoadModule('/src/lib/aiPredictions.js');
+    const fxGap = aiPredictionColumns({
+      '20260101_classic_0001': { scName: '中坚1', type: 'classic', startDate: '2026-01-01', endDate: '2026-01-15', upOperators: [] },
+      '20260129_classic_0002': { scName: '中坚2', type: 'classic', startDate: '2026-01-29', endDate: '2026-02-12', upOperators: [] },
+    }, [
+      { id: '20260115_clafes_0001', scName: '中坚甄选1', type: 'clafes', startDate: '2026-01-15', endDate: '2026-01-29' },
+      { id: '20260110_double_0001', scName: '常驻标准1', type: 'double', startDate: '2026-01-10', endDate: '2026-01-24' },
+    ], '2026-01-20');
+    const fxMid = fxGap.find((c) => c.type === 'classic');
+    check('AI卡池预测：两期不衔接时插入空缺占位（区间 = 上期结束 ~ 下期开始，只收该栏相关占位）',
+      fxMid.items.length === 3
+      && fxMid.items[1].gap === true
+      && fxMid.items[1].startDate === '2026-01-15' && fxMid.items[1].endDate === '2026-01-29'
+      && fxMid.items[1].fillers.length === 1 && fxMid.items[1].fillers[0].name === '中坚甄选1', true);
+    const fxAdj = aiPredictionColumns({
+      a: { scName: '中坚A', type: 'classic', startDate: '2026-01-01', endDate: '2026-01-15', upOperators: [] },
+      b: { scName: '中坚B', type: 'classic', startDate: '2026-01-15', endDate: '2026-01-29', upOperators: [] },
+    }, [], '2026-01-20');
+    check('AI卡池预测：两期首尾相接时不插空缺占位',
+      fxAdj.find((c) => c.type === 'classic').items.length === 2
+      && fxAdj.find((c) => c.type === 'classic').items.every((it) => !it.gap), true);
+
     /* 官方匹配：按卡池 id */
     const officialIds = new Set(aiStore.publishedBanners.map((b) => b.id));
     const matchedRows = aiRows.filter((r) => r.official);
