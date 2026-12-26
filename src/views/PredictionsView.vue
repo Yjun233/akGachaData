@@ -23,7 +23,7 @@ import AvatarImg from '../components/AvatarImg.vue';
 import PredictionDialog from '../components/PredictionDialog.vue';
 import { nameInitial } from '../lib/avatars.js';
 import { opAlias } from '../lib/opFields.js';
-import { lastUpShopBanners, predTypeClass, predTypeLabel } from '../lib/predictions.js';
+import { lastUpShopBanners, predTypeClass, predTypeLabel, releaseYearMonth } from '../lib/predictions.js';
 
 const site = useSiteStore();
 
@@ -110,6 +110,8 @@ watch(() => site.server, (id) => {
             <span class="badge cat pred-op-type" :class="predTypeClass(r.pred.op_type)">{{ predTypeLabel(r.pred.op_type) }}</span>
           </span>
         </span>
+        <!-- 卡片右上角的实装年月（本服实装日，2026-12-26 用户加）；没有实装日就空着 -->
+        <span class="pred-rel" :title="r.release ? `实装 ${r.release}` : undefined">{{ releaseYearMonth(r.release) }}</span>
       </button>
     </div>
 

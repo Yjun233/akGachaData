@@ -1513,6 +1513,13 @@ table.grid.stat-tbl thead th.shopcol{color:var(--shop-700)}
   font-size:11.5px;color:var(--muted);
 }
 .pred-op-stars{flex:0 0 auto;white-space:nowrap}
+/* 卡片右上角的实装年月（2026-12-26 用户加）：本服实装日取前 7 位 YYYY-MM；
+   没有实装日时卡片里仍是这个空 span（留空）。align-self 靠上对齐名字那一行。 */
+.pred-rel{
+  flex:0 0 auto;align-self:flex-start;
+  font-size:10.5px;line-height:1.4;color:var(--muted);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
 /* 卡片里的类型徽章只是「标准 / 中坚 / 限定」的小色块，比表格里的徽章再小一号 */
 .pred-op-type{flex:0 0 auto;margin-left:0;font-size:10.5px;line-height:1.6;padding:0 5px;white-space:nowrap}
 

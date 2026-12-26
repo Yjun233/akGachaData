@@ -3696,6 +3696,21 @@ try {
     check('预测页：图片模式仍显示头像（不出现首字占位）',
       count(pic.html, /class="pred-av avt-real"/g) === pred.store.predictionTotal
         && !pic.html.includes('pred-init'), true);
+    /* 卡片右上角实装年月（2026-12-26 用户加）：本服实装日 YYYY-MM-DD → 显示 YYYY-MM；
+       没有实装日就空着（仍是同一个空 span，不写 — / 占位字）。 */
+    const { releaseYearMonth } = await vite.ssrLoadModule('/src/lib/predictions.js');
+    check('实装年月：取 YYYY-MM，无日期给空串',
+      releaseYearMonth('2020-05-01') === '2020-05'
+        && releaseYearMonth('') === '' && releaseYearMonth(null) === '', true);
+    check('预测页：每张卡片右上角有实装年月（有日期显示 YYYY-MM）',
+      count(ph, /class="pred-rel"/g) === pred.store.predictionTotal
+        && pred.store.predictionRows.every((r) => {
+          const m = releaseYearMonth(r.release);
+          const title = r.release ? ` title="实装 ${r.release}"` : '';
+          return ph.includes(`<span class="pred-rel"${title}>${m}</span>`);
+        }), true);
+    check('预测页：实装年月靠卡片右上角（.pred-rel 靠上对齐、不换行）',
+      /\.pred-rel\{[^}]*align-self:flex-start[^}]*white-space:nowrap/.test(cssAll), true);
     check('预测页：标题旁写明预测基准日（meta.asOf）',
       ph.includes('预测基准日') && ph.includes(payload.meta.asOf), true);
     check('预测页：弹窗默认不渲染（点开才出现）', count(ph, /class="cbd-mask"/g), 0);
@@ -3781,6 +3796,11 @@ try {
     check('预测产物（国际服）：未实装样本的 next_up 是「尚未实装…」推算文案',
       enUnrel.length > 0 && enUnrel.every((r) => !r.pred.next_up
         || r.pred.next_up.includes('尚未实装')), true);
+    /* 没有本服实装日 → 卡片右上角那一格留空（空 span，不显示 —）。 */
+    const enNoRel = enRows.filter((r) => !r.release).length;
+    check('预测页（国际服）：没有本服实装日的干员实装年月留空',
+      enNoRel > 0
+        && count(enPage.html, /<span class="pred-rel"><\/span>/g) === enNoRel, true);
 
     const six = await renderRoute('/predictions', async (s) => {
       await s.loadPredictions('sc');

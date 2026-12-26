@@ -200,6 +200,11 @@ export function predictionAsOf(payload, meta) {
   return payload?.meta?.asOf || meta?.predictions?.asOf || '';
 }
 
+/** 实装年月（卡片右上角，2026-12-26 用户加）：`YYYY-MM-DD` → `YYYY-MM`；没有实装日给空串（留空） */
+export function releaseYearMonth(date) {
+  return String(date || '').slice(0, 7);
+}
+
 /** 字符串比较；空串（缺日期 / 缺键）**永远垫底**，不受升降序影响 */
 const cmpStr = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
 
