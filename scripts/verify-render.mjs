@@ -3938,7 +3938,10 @@ try {
       /class="cbd-box binfo-box"/.test(infoHtml) && !/cbd-mask/.test(infoHtml), true);
     const predDlgSrc = fs.readFileSync(path.join(ROOT, 'src/components/PredictionDialog.vue'), 'utf8');
     check('预测弹窗：右侧并排容器 .pred-duo 同时包住预测弹窗与卡池信息面板',
-      /<div class="pred-duo">[\s\S]*class="cbd-box pred-box"[\s\S]*<BannerInfoDialog/.test(predDlgSrc), true);
+      /<div class="pred-duo"[^>]*@click\.self="emit\('close'\)"[^>]*>[\s\S]*class="cbd-box pred-box"[\s\S]*<BannerInfoDialog/.test(predDlgSrc), true);
+    check('预测弹窗：点弹窗以外（含 .pred-duo 两侧透明区）都能关窗',
+      /<div class="cbd-mask" @click\.self="emit\('close'\)">/.test(predDlgSrc)
+        && /<div class="pred-duo" @click\.self="emit\('close'\)">/.test(predDlgSrc), true);
     /* 正文关键词染色（2026-12-20 用户要求）：标准池 = 标准黄、中坚池 = 中坚蓝
        （两者与出率提升记录「总/中坚/标准」同色）、进店 = 全站绿；
        只染模型文案四行，**分段渲染**（预测文本是外部产物，不用 `v-html`）。

@@ -136,8 +136,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="cbd-mask" @click.self="emit('close')">
-    <!-- 预测弹窗 + 右侧卡池信息面板（点【查看】时才出现）并排居中；见 `.pred-duo` -->
-    <div class="pred-duo">
+    <!-- 预测弹窗 + 右侧卡池信息面板（点【查看】时才出现）；见 `.pred-duo`。
+         ⚠️ `.pred-duo` 是撑满遮罩内容区的透明 flex 容器（宽 100%），点它空白处也要能关窗 ——
+            所以这里同样挂 `@click.self`，否则弹窗左右两侧那一带点到的是它而不是 `.cbd-mask`。 -->
+    <div class="pred-duo" @click.self="emit('close')">
       <div class="cbd-box pred-box" role="dialog" aria-modal="true" :aria-label="`${row.name} 的 UP 预测`">
         <div class="cbd-hd">
           <span class="h pred-hd">
